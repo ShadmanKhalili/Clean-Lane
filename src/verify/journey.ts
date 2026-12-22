@@ -1,6 +1,7 @@
 import type { CustodyEvent, MaterialCategory, MaterialLot, ProcessingDisposition, SortingTransformation } from '../types';
 import { GENESIS_HASH } from '../domain/hashChain';
 import { lotEventsInOrder, verifyLot } from '../domain/custodyChain';
+import { publicCustodyView } from '../domain/privacy';
 import { AREAS, HUB_POINT, MILL_POINT, STAGE_INFO, verifyLiveChain, type LiveBooking } from '../live/model';
 
 /**
@@ -125,13 +126,6 @@ const TITLE_BY_EVIDENCE: Record<string, Bi> = {
 };
 const titleFor = (level: string): Bi => TITLE_BY_EVIDENCE[level] ?? { en: 'Custody handover', bn: 'হস্তান্তর' };
 
-/** Households are named in the records; the public page shows the role only. */
-const publicParty = (s: string) => (/\(household\)/i.test(s) ? 'Household' : s);
-
-/** Doorstep records carry a street address; the public page keeps only the neighbourhood. */
-const publicPlace = (place: string, level: string) =>
-  level === 'E0' || level === 'E1' ? (place.split(',').pop() ?? place).trim() : place;
-
 const hashOf = (ev: CustodyEvent) => (ev.signatureOrHash?.startsWith('sha256:') ? ev.signatureOrHash.slice(7) : ev.signatureOrHash);
 
 // ---------- lots ----------
@@ -166,14 +160,15 @@ export const buildLotJourney = ({ lotId, lots, events, sortings, dispositions }:
   for (const id of lineage) {
     const ordered = lotEventsInOrder(id, events);
     ordered.forEach((ev, i) => {
+      const view = publicCustodyView(ev);
       const prevIsGenesis = (ev.prevHash ?? '') === GENESIS_HASH;
       stops.push({
         key: ev.id,
         kind: 'record',
         at: ev.timestamp,
         title: titleFor(ev.evidenceLevelResult),
-        who: `${publicParty(ev.sender)} → ${publicParty(ev.receiver)}`,
-        where: publicPlace(ev.location, ev.evidenceLevelResult),
+        who: `${view.sender} → ${view.receiver}`,
+        where: view.location,
         kg: ev.quantityKg,
         evidence: ev.evidenceLevelResult,
         hash: hashOf(ev),

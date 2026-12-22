@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { isOverTolerance } from '../../domain/rules';
+import type { CustodyEvent } from '../../types';
+import { publicCustodyView } from '../../domain/privacy';
 import { useApp } from '../../context/AppContext';
 import { EvidenceBadge } from '../common/EvidenceBadge';
 import { GitBranch, ArrowRight, Search, FileText } from 'lucide-react';
 import { verifyLotUrl } from '../../live/routes';
 
 export const ChainOfCustodyView: React.FC = () => {
-  const { lots, custodyEvents, sortingTransformations, processingDispositions, lang } = useApp();
+  const { lots, custodyEvents, sortingTransformations, processingDispositions, lang, role } = useApp();
   const [selectedLotId, setSelectedLotId] = useState<string>(lots[0]?.id || '');
 
   const [query, setQuery] = useState<string>('');
@@ -14,9 +16,11 @@ export const ChainOfCustodyView: React.FC = () => {
 
   const selectedLot = lots.find((l) => l.id === selectedLotId);
   const byTime = <T extends { timestamp: string }>(a: T, b: T) => a.timestamp.localeCompare(b.timestamp);
-  const relevantEvents = custodyEvents.filter((e) => e.lotId === selectedLotId).sort(byTime);
+  // Brands follow the material, not the households: same records, no names or street addresses.
+  const shown = (e: CustodyEvent) => (role === 'brand_partner' ? { ...e, ...publicCustodyView(e) } : e);
+  const relevantEvents = custodyEvents.filter((e) => e.lotId === selectedLotId).sort(byTime).map(shown);
   const parentLot = selectedLot?.parentLotId ? lots.find((l) => l.id === selectedLot.parentLotId) : undefined;
-  const parentEvents = parentLot ? custodyEvents.filter((e) => e.lotId === parentLot.id).sort(byTime) : [];
+  const parentEvents = parentLot ? custodyEvents.filter((e) => e.lotId === parentLot.id).sort(byTime).map(shown) : [];
   const childLots = (selectedLot?.childLotIds ?? [])
     .map((id) => lots.find((l) => l.id === id))
     .filter((l): l is NonNullable<typeof l> => Boolean(l));
