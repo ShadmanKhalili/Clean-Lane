@@ -1,4 +1,5 @@
 import React, { useId, useState } from 'react';
+import { IllustrativeTag } from './IllustrativeTag';
 import { useApp } from '../../context/AppContext';
 import {
   Sparkles,
@@ -42,6 +43,7 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
     totalVerifiedEprKg,
     bookings,
     evidencePackages,
+    sortingTransformations,
     campaigns,
     lang
   } = useApp();
@@ -56,6 +58,11 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
   const householdSliderId = useId();
   const avgKgSliderId = useId();
 
+  // Share of sorted weight that was usable material, from the sorting records themselves.
+  const sortedKg = sortingTransformations.reduce((a, s) => a + s.inputWeightKg, 0);
+  const residueKg = sortingTransformations.reduce((a, s) => a + s.residueContaminationKg, 0);
+  const usableShare = sortedKg > 0 ? `${(((sortedKg - residueKg) / sortedKg) * 100).toFixed(1)}%` : '–';
+
   // Monthly recovery calculation
   const totalMonthlyKg = (householdCount * avgKgPerMonth);
   const totalMonthlyTons = totalMonthlyKg / 1000;
@@ -64,7 +71,6 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
   // Economic & Ecological impact calculations
   const co2AvoidedTons = (annualTons * 1.85).toFixed(1); // ~1.85 MT CO2e saved per ton recycled plastics/paper
   const collectorEarningsBdt = (totalMonthlyKg * 8.5).toLocaleString(); // ~8.5 BDT/kg base collector incentive
-  const collectorWageUpliftPct = 48; // +48% higher than unregulated scrap scavengers
   const eprCreditValueBdt = (totalMonthlyKg * 14).toLocaleString(); // 14 BDT/kg EPR compliance fee paid by FMCG brands
   const pointsDisbursed = (totalMonthlyKg * 45).toLocaleString();
 
@@ -139,10 +145,10 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
                   The Problem We Solve
                 </span>
                 <h3 className="text-xl sm:text-2xl font-black text-[#25345C] tracking-tight">
-                  Turning 8,000 Tons/Day of Mixed Urban Waste into Verified, High-Yield Recyclable Streams
+                  Turning Mixed Urban Waste into Verified, Recyclable Streams
                 </h3>
                 <p className="text-xs sm:text-sm text-[#53616D] leading-relaxed">
-                  Traditional waste collection in emerging megacities mixes organics with packaging, degrading recyclable value by 60% and pushing informal waste pickers into hazardous, low-income labor. Clean Lane provides a <strong>multi-sided physical + digital operating system</strong> that guarantees clean-stream segregation at the doorstep, fair worker wage uplifts, and bankable EPR evidence for global brands.
+                  Traditional waste collection in emerging megacities mixes organics with packaging, which lowers what the recyclables are worth and pushes informal waste pickers into hazardous, low-income labor. Clean Lane provides a <strong>multi-sided physical + digital operating system</strong> that is built for sorting at the doorstep, steadier pay for collectors, and evidence brands can check for global brands.
                 </p>
               </div>
 
@@ -153,7 +159,7 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
                     step: '01',
                     title: 'Frictionless Booking',
                     subtitle: 'Customer in 3 Taps',
-                    desc: 'Zero-jargon UI with 24h automated preparation SMS reminders. 99.4% clean segregation purity.',
+                    desc: 'Zero-jargon UI with reminders and preparation steps the day before each pickup.',
                     color: 'bg-[#FFF9F0] border-[#EDE4D8]',
                     icon: '📱'
                   },
@@ -161,7 +167,7 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
                     step: '02',
                     title: 'Dignified Field Pickup',
                     subtitle: 'Fair-Wage Micro-Collectors',
-                    desc: 'Portable Bluetooth scale readings with offline idempotent logging. +48% worker income uplift.',
+                    desc: 'Portable Bluetooth scale readings with records that keep working offline.',
                     color: 'bg-[#FFF9F0] border-[#EDE4D8]',
                     icon: '🚲'
                   },
@@ -177,7 +183,7 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
                     step: '04',
                     title: 'High-Yield Flaking',
                     subtitle: 'Direct-to-Mill Offtake',
-                    desc: 'Clean sorted bales sent directly to polymer mills for rPET flaking and kraft pulping with 92% recovery yield.',
+                    desc: 'Clean sorted bales sent directly to polymer mills for rPET flaking and kraft pulping with yield and loss recorded.',
                     color: 'bg-[#FFF9F0] border-[#EDE4D8]',
                     icon: '🏭'
                   },
@@ -304,6 +310,7 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
               </div>
 
               {/* Simulation Result Cards */}
+              <p className="text-xs text-[#53616D]">These results use planning assumptions, not measured or quoted figures: ৳8.5 per kg to collectors, ৳14 per kg from brands, 45 points per kg, and 1.85 tonnes of CO₂ per tonne recycled.</p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <div className="p-5 bg-white rounded-3xl border border-[#EDE4D8] shadow-2xs space-y-1 text-center sm:text-left">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-[#53616D] block">
@@ -337,7 +344,7 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
                     ৳{collectorEarningsBdt}
                   </div>
                   <span className="text-[10px] text-[#12613F] font-semibold block">
-                    +{collectorWageUpliftPct}% vs unorganized scrap
+                    At an assumed ৳8.5 per kg
                   </span>
                 </div>
 
@@ -449,19 +456,19 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
                   </div>
                   <div className="text-xs text-[#12613F] font-semibold flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>100% Certified Scale Verified</span>
+                    <span>{totalAcceptedKg.toFixed(1)} kg confirmed on the hub scale</span>
                   </div>
                 </div>
 
                 <div className="p-5 bg-white rounded-3xl border border-[#EDE4D8] shadow-2xs space-y-2">
                   <span className="text-xs font-bold text-[#53616D] uppercase font-mono">
-                    Purity & Segregation Rate
+                    Usable After Sorting
                   </span>
                   <div className="text-3xl font-black text-[#12613F] font-mono tabular-nums">
-                    99.4%
+                    {usableShare}
                   </div>
                   <div className="text-xs text-[#53616D]">
-                    Reduced contamination vs 40% open dump
+                    {sortedKg.toFixed(1)} kg sorted in this demo
                   </div>
                 </div>
 
@@ -473,8 +480,9 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
                     {evidencePackages.length} Active
                   </div>
                   <div className="text-xs text-[#53616D]">
-                    Unilever & PRAN Plastic Neutrality
+                    {[...new Set(evidencePackages.map((p) => p.sponsorName))].join(', ')}
                   </div>
+                  <IllustrativeTag lang={lang} />
                 </div>
               </div>
 
@@ -499,6 +507,7 @@ export const InvestorShowcaseModal: React.FC<InvestorShowcaseModalProps> = ({
                         <p className="text-[#53616D] mt-0.5">
                           Sponsor: <strong>{camp.sponsorName}</strong> · Target: {camp.targetRecoveryKg.toLocaleString()} kg {camp.targetMaterial}
                         </p>
+                        <IllustrativeTag lang={lang} className="mt-1" />
                       </div>
 
                       <div className="text-right">

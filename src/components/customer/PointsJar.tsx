@@ -1,3 +1,4 @@
+import { IllustrativeTag } from '../common/IllustrativeTag';
 import React from 'react';
 import { Check } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -92,6 +93,7 @@ export const PointsJar: React.FC<{ available: number; pending: number; rewards: 
         ) : (
           <p className="mt-2 text-sm font-semibold text-[#124B3A]">{en ? 'Your jar is full. Pick any reward below.' : 'আপনার জার পূর্ণ। নিচ থেকে যেকোনো রিওয়ার্ড বেছে নিন।'}</p>
         )}
+        <IllustrativeTag lang={lang} className="mt-2" />
       </div>
     </div>
   );

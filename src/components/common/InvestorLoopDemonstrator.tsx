@@ -87,12 +87,12 @@ export const InvestorLoopDemonstrator: React.FC<InvestorLoopDemonstratorProps> =
       title: '4. I Earned Points',
       tagline: 'Circular Rewards Balance Unlocked',
       customerExperience:
-        'Customer sees celebratory lime highlight: +325 circular points moved to Available balance. Ready to spend on Chaldal groceries or bKash partner vouchers.',
+        'Customer sees celebratory lime highlight: +293 points moved to the Available balance, ready to spend on grocery or mobile vouchers.',
       operationalReality:
-        'Points ledger entry committed under Rule v1.2 (50 pts/kg for PET). Points cannot be spent until E2 verification is complete. Sponsored by Clean Lane Partner Fund.',
+        'Points ledger entry committed under Rule v1.2 (45 points per kg collected at the door). Points cannot be spent until E2 verification is complete. Sponsored by Clean Lane Partner Fund.',
       dataProof: [
-        { label: 'Points Awarded', value: '+325 pts Available' },
-        { label: 'Rule Applied', value: 'RULES_V1.2_PET_50' },
+        { label: 'Points Awarded', value: '+293 pts Available' },
+        { label: 'Rule Applied', value: 'RULES_V1.2_DOORSTEP_45' },
         { label: 'Sponsor', value: 'Clean Lane Circular Fund' },
         { label: 'Status', value: 'Available (Spendable)' }
       ],
