@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { isOverTolerance } from '../../domain/rules';
+import { COLLECTORS } from '../../domain/collectors';
+import { canRetry, needsCollector } from '../../domain/lifecycle';
+import { IllustrativeTag } from '../common/IllustrativeTag';
 import { useApp } from '../../context/AppContext';
 import { EvidenceBadge } from '../common/EvidenceBadge';
 import { Modal } from '../common/Modal';
@@ -52,7 +55,8 @@ export const OperatorDashboard: React.FC = () => {
     rewards,
     notifications,
     pointsLedger,
-    reassignJob,
+    assignJob,
+    retryJob,
     resolveComplaint,
     triggerManual24hReminderCheck,
     totalCollectedKg,
@@ -72,7 +76,7 @@ export const OperatorDashboard: React.FC = () => {
 
   // Reassignment Modal State
   const [reassignJobId, setReassignJobId] = useState<string | null>(null);
-  const [newCollectorName, setNewCollectorName] = useState<string>('Enterprise Route #2 (Kamrul)');
+  const [newCollectorId, setNewCollectorId] = useState<string>(COLLECTORS[0].id);
   const [reassignReason, setReassignReason] = useState<string>('');
 
   const [reassignError, setReassignError] = useState<string>('');
@@ -106,7 +110,7 @@ export const OperatorDashboard: React.FC = () => {
 
   // Counts
   const openBookingsCount = scopedBookings.filter((b) => b.status === 'REQUESTED' || b.status === 'CONFIRMED').length;
-  const unassignedJobsCount = scopedJobs.filter((j) => j.status === 'PENDING').length;
+  const unassignedJobsCount = scopedJobs.filter(needsCollector).length;
   const discrepantLots = scopedLots.filter((l) => isOverTolerance(l.discrepancyPercentage) && !l.discrepancyResolved);
   const weightDiscrepanciesCount = discrepantLots.length;
   const openComplaints = scopedComplaints.filter((c) => c.status === 'OPEN' || c.status === 'INVESTIGATING');
@@ -120,7 +124,6 @@ export const OperatorDashboard: React.FC = () => {
   const reminders24hSent = reminders24h.length;
   const reminders24hRead = reminders24h.filter((n) => n.read).length;
 
-  const knownCollectors = useMemo(() => Array.from(new Set(jobs.map((j) => j.collectorName).filter(Boolean))), [jobs]);
   const sortedAudit = useMemo(
     () => [...auditLogs].sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
     [auditLogs]
@@ -131,11 +134,11 @@ export const OperatorDashboard: React.FC = () => {
   const handleReassign = (e: React.FormEvent) => {
     e.preventDefault();
     if (!reassignJobId) return;
-    if (!newCollectorName.trim() || !reassignReason.trim()) {
-      setReassignError(t('A collector and a reason are both required.', 'সংগ্রাহক ও কারণ দুটিই আবশ্যক।'));
+    if (!reassignReason.trim()) {
+      setReassignError(t('Please give a reason.', 'একটি কারণ লিখুন।'));
       return;
     }
-    reassignJob(reassignJobId, newCollectorName.trim(), reassignReason.trim());
+    assignJob(reassignJobId, newCollectorId, reassignReason.trim());
     setReassignJobId(null);
     setReassignError('');
   };
@@ -202,7 +205,6 @@ export const OperatorDashboard: React.FC = () => {
             jobs={scopedJobs}
             lots={scopedLots}
             complaints={scopedComplaints}
-            collectors={knownCollectors}
             onOpenTab={(tab) => setActiveWorkspace(tab)}
           />
           <details className="bg-white rounded-2xl border border-slate-200 p-4 text-xs group">
@@ -303,10 +305,10 @@ export const OperatorDashboard: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
             {[
-              { id: 'PENDING', title: 'Unassigned', statuses: ['PENDING'] },
-              { id: 'ACCEPTED', title: 'Assigned / In progress', statuses: ['ACCEPTED', 'EN_ROUTE'] },
-              { id: 'COMPLETED', title: 'Completed', statuses: ['COMPLETED'] },
-              { id: 'EXCEPTION', title: 'Exceptions', statuses: ['EXCEPTION'] }
+              { id: 'PENDING', title: t('Waiting for a collector', 'সংগ্রাহকের অপেক্ষায়'), statuses: ['PENDING'] },
+              { id: 'ACCEPTED', title: t('In progress', 'চলছে'), statuses: ['ACCEPTED', 'EN_ROUTE'] },
+              { id: 'COMPLETED', title: t('Collected', 'সংগৃহীত'), statuses: ['COMPLETED'] },
+              { id: 'EXCEPTION', title: t('Not collected', 'সংগ্রহ হয়নি'), statuses: ['EXCEPTION'] }
             ].map((colDef) => ({ ...colDef, jobs: scopedJobs.filter((j) => colDef.statuses.includes(j.status)) })).map((col) => (
               <div key={col.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                 <div className="flex items-center justify-between text-xs font-bold text-slate-900">
@@ -329,12 +331,18 @@ export const OperatorDashboard: React.FC = () => {
                               type="button"
                               onClick={() => {
                                 setReassignJobId(job.id);
+                                setNewCollectorId(job.collectorId);
                                 setReassignReason('');
                                 setReassignError('');
                               }}
                               className="text-emerald-700 font-semibold hover:underline min-h-11 px-2 cursor-pointer"
                             >
                               {t('Reassign', 'পুনর্বণ্টন')}
+                            </button>
+                          )}
+                          {canRetry(job) && (
+                            <button type="button" onClick={() => retryJob(job.id, job.collectorId)} className="text-emerald-700 font-semibold hover:underline min-h-11 px-2 cursor-pointer">
+                              {t('Send again', 'আবার পাঠান')}
                             </button>
                           )}
                         </div>
@@ -354,20 +362,17 @@ export const OperatorDashboard: React.FC = () => {
           >
             <form onSubmit={handleReassign} className="space-y-3 text-xs">
               <div>
-                <label htmlFor="reassign-collector" className="block text-slate-700 font-medium mb-1">New Collector / Provider</label>
-                <input
+                <label htmlFor="reassign-collector" className="block text-slate-700 font-medium mb-1">{t('Collector', 'সংগ্রাহক')}</label>
+                <select
                   id="reassign-collector"
-                  type="text"
-                  list="reassign-collector-list"
-                  value={newCollectorName}
-                  onChange={(e) => setNewCollectorName(e.target.value)}
+                  value={newCollectorId}
+                  onChange={(e) => setNewCollectorId(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 min-h-11 text-slate-900"
-                />
-                <datalist id="reassign-collector-list">
-                  {knownCollectors.map((c) => (
-                    <option key={c} value={c} />
+                >
+                  {COLLECTORS.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
-                </datalist>
+                </select>
               </div>
               <div>
                 <label htmlFor="reassign-reason" className="block text-slate-700 font-medium mb-1">Mandatory Reassignment Reason *</label>
@@ -574,11 +579,13 @@ export const OperatorDashboard: React.FC = () => {
               <span className="font-bold text-slate-900 block text-sm">Bengal Polymers & Flake Mill</span>
               <span className="text-slate-500 block">Savar Industrial Zone · License #DOE-RECY-984</span>
               <span className="text-emerald-700 font-semibold block text-[11px]">Approved PET Flake Downstream</span>
+              <IllustrativeTag lang={lang} />
             </div>
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
               <span className="font-bold text-slate-900 block text-sm">Meghna Paper & Pulp Line 2</span>
               <span className="text-slate-500 block">Narayanganj Complex · License #DOE-PULP-112</span>
               <span className="text-emerald-700 font-semibold block text-[11px]">Approved OCC Cardboard Hydrapulping</span>
+              <IllustrativeTag lang={lang} />
             </div>
           </div>
         </div>

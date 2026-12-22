@@ -135,8 +135,11 @@ describe('lot lifecycle', () => {
 
   it('processes only leaf lots, once', () => {
     expect(isReadyForProcessing(parent, [])).toBe(false);
-    expect(isReadyForProcessing(child, [])).toBe(true);
-    expect(isReadyForProcessing(child, [{ lotId: 'C1' } as never])).toBe(false);
+    // At the hub it still has to be sent on; only a dispatched (E3) lot can be processed.
+    expect(isReadyForProcessing(child, [])).toBe(false);
+    const sent: MaterialLot = { ...child, evidenceLevel: 'E3', currentCustodian: 'PROCESSOR_FACILITY' };
+    expect(isReadyForProcessing(sent, [])).toBe(true);
+    expect(isReadyForProcessing(sent, [{ lotId: 'C1' } as never])).toBe(false);
   });
 
   it('excludes sorting outputs from intake totals', () => {

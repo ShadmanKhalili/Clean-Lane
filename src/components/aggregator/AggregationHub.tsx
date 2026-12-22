@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { assessScaleReading, isOverTolerance } from '../../domain/rules';
-import { canHandOverToHub, isReadyToSort, isSplit } from '../../domain/lots';
+import { SCALE_TOLERANCE_PERCENT } from '../../domain/rules';
+import { MASS_TOLERANCE_KG, canHandOverToHub, isAwaitingHubScale, isReadyToDispatch, isReadyToSort, isSplit, isUnderReview, lotKg } from '../../domain/lots';
 import { useApp } from '../../context/AppContext';
 import { EvidenceBadge } from '../common/EvidenceBadge';
 import { Modal } from '../common/Modal';
@@ -29,8 +29,9 @@ export const AggregationHub: React.FC = () => {
 
   // Intake State
   const [selectedLotId, setSelectedLotId] = useState<string>('');
-  const [hubScaleWeight, setHubScaleWeight] = useState<number>(14.0);
-  const [scaleNotes, setScaleNotes] = useState<string>('Platform scale #GW-01 calibration valid');
+  const [hubScaleText, setHubScaleText] = useState<string>('');
+  const hubScaleWeight = parseFloat(hubScaleText) || 0;
+  const [lastReading, setLastReading] = useState<({ lotId: string; hubKg: number } & NonNullable<ReturnType<typeof verifyHubScaleWeight>>) | null>(null);
 
   // Discrepancy Resolution State
   const [discrepancyLotId, setDiscrepancyLotId] = useState<string | null>(null);
@@ -38,50 +39,54 @@ export const AggregationHub: React.FC = () => {
 
   // Sorting Transformation State
   const [sortingLotId, setSortingLotId] = useState<string>('');
-  const [gradeAWeight, setGradeAWeight] = useState<number>(0);
-  const [coloredWeight, setColoredWeight] = useState<number>(0);
-  const [residueKg, setResidueKg] = useState<number>(0);
+  const [gradeAText, setGradeAText] = useState('');
+  const [coloredText, setColoredText] = useState('');
+  const [residueText, setResidueText] = useState('');
+  const gradeAWeight = parseFloat(gradeAText) || 0;
+  const coloredWeight = parseFloat(coloredText) || 0;
+  const residueKg = parseFloat(residueText) || 0;
   const [dispatchTargets, setDispatchTargets] = useState<Record<string, string>>({});
   const [residueDesc, setResidueDesc] = useState<string>(
     'Non-recyclable adhesive labels and moisture loss residue recorded in environmental waste ledger.'
   );
 
-  const pendingIntakeLots = lots.filter(canHandOverToHub);
-  const discrepantLots = lots.filter((l) => isOverTolerance(l.discrepancyPercentage) && !l.discrepancyResolved);
+  const pendingIntakeLots = lots.filter(isAwaitingHubScale);
+  const stillWithCollectors = lots.filter(canHandOverToHub).length;
+  const discrepantLots = lots.filter(isUnderReview);
   const readyToSortLots = lots.filter(isReadyToSort);
   // Leaf lots at the hub at E2 can leave for a recycler; E3 lots are shown as already dispatched.
-  const dispatchableLots = lots.filter(
-    (l) => l.currentCustodian === 'AGGREGATION_HUB' && l.evidenceLevel === 'E2' && !isSplit(l)
-  );
+  const dispatchableLots = lots.filter(isReadyToDispatch);
   const inTransitLots = lots.filter((l) => l.evidenceLevel === 'E3' && !isSplit(l));
 
   const sortingLot = lots.find((l) => l.id === sortingLotId);
   const sortingRoute = sortingLot ? routeFor(sortingLot.material) : null;
-  const sortingInputKg = sortingLot ? sortingLot.verifiedHubWeightKg ?? sortingLot.initialFieldWeightKg : 0;
+  const sortingInputKg = sortingLot ? lotKg(sortingLot) : 0;
   const sortingOutputKg = gradeAWeight + coloredWeight + residueKg;
   const sortingGapKg = Number((sortingInputKg - sortingOutputKg).toFixed(2));
   const sortingBalanceError = !sortingLot
     ? null
-    : sortingGapKg < -0.05
+    : sortingGapKg < -MASS_TOLERANCE_KG
     ? t(
         `Outputs (${sortingOutputKg.toFixed(1)} kg) exceed the input lot (${sortingInputKg} kg). Reduce a fraction.`,
         `আউটপুট (${sortingOutputKg.toFixed(1)} কেজি) ইনপুট লটের (${sortingInputKg} কেজি) চেয়ে বেশি।`
       )
-    : sortingGapKg > 0.5
+    : sortingGapKg > MASS_TOLERANCE_KG
     ? t(
         `${sortingGapKg.toFixed(1)} kg of the input is unaccounted for. Allocate it to a fraction or to residue.`,
         `ইনপুটের ${sortingGapKg.toFixed(1)} কেজি হিসাবে নেই। কোনো ভগ্নাংশ বা অবশিষ্টে যোগ করুন।`
       )
     : null;
 
-  const intakeLot = lots.find((l) => l.id === selectedLotId);
-  const intakeAssessment = intakeLot ? assessScaleReading(intakeLot.initialFieldWeightKg, hubScaleWeight) : null;
+  const intakeLot = pendingIntakeLots.find((l) => l.id === selectedLotId);
 
   const handleIntakeSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedLotId) return;
-    verifyHubScaleWeight(selectedLotId, hubScaleWeight, scaleNotes);
+    if (!intakeLot) return;
+    const reading = verifyHubScaleWeight(intakeLot.id, hubScaleWeight);
+    if (!reading) return;
+    setLastReading({ lotId: intakeLot.id, hubKg: hubScaleWeight, ...reading });
     setSelectedLotId('');
+    setHubScaleText('');
   };
 
   const handleResolveSubmit = (e: React.FormEvent) => {
@@ -99,7 +104,7 @@ export const AggregationHub: React.FC = () => {
     const parent = lots.find((l) => l.id === sortingLotId);
     if (!parent || sortingBalanceError || !sortingRoute) return;
 
-    commitSorting(
+    const saved = commitSorting(
       sortingLotId,
       [
         {
@@ -119,7 +124,7 @@ export const AggregationHub: React.FC = () => {
       residueDesc
     );
 
-    setSortingLotId('');
+    if (saved) setSortingLotId('');
   };
 
   const handleDispatch = (lotId: string, fallback: string) => {
@@ -211,35 +216,35 @@ export const AggregationHub: React.FC = () => {
                   value={selectedLotId}
                   onChange={(e) => {
                     setSelectedLotId(e.target.value);
-                    const chosen = lots.find((l) => l.id === e.target.value);
-                    if (chosen) setHubScaleWeight(chosen.initialFieldWeightKg);
+                    setHubScaleText('');
+                    setLastReading(null);
                   }}
                   className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 min-h-11 font-mono text-slate-900"
                 >
                   <option value="">-- Choose incoming lot --</option>
                   {pendingIntakeLots.map((lot) => (
                     <option key={lot.id} value={lot.id}>
-                      {lot.id} · {lot.material} ({lot.initialFieldWeightKg} kg field)
+                      {lot.id} · {routeFor(lot.material).label}
                     </option>
                   ))}
                 </select>
               </div>
 
-              {selectedLotId && (
+              {intakeLot && (
                 <>
                   <div className="p-3 bg-slate-50 rounded-xl space-y-1 text-slate-600">
                     <div className="flex justify-between">
                       <span>Collector:</span>
                       <span className="font-medium text-slate-900">
-                        {lots.find((l) => l.id === selectedLotId)?.primaryCollector}
+                        {intakeLot.primaryCollector}
                       </span>
                     </div>
-                    <div className="flex justify-between font-mono">
-                      <span>Field Recorded Weight:</span>
-                      <span className="font-bold text-slate-900">
-                        {lots.find((l) => l.id === selectedLotId)?.initialFieldWeightKg} kg
-                      </span>
-                    </div>
+                    <p className="text-[11px]">
+                      {t(
+                        'Weigh first. The doorstep weight appears after you save, so the two readings stay independent.',
+                        'আগে ওজন করুন। সংরক্ষণের পর দরজার ওজন দেখা যাবে, যাতে দুটি মাপ স্বাধীন থাকে।'
+                      )}
+                    </p>
                   </div>
 
                   <div>
@@ -252,45 +257,10 @@ export const AggregationHub: React.FC = () => {
                       step="0.1"
                       min="0.1"
                       required
-                      value={hubScaleWeight}
-                      onChange={(e) => setHubScaleWeight(parseFloat(e.target.value) || 0)}
+                      placeholder="0.0"
+                      value={hubScaleText}
+                      onChange={(e) => setHubScaleText(e.target.value)}
                       className="w-full bg-white border border-slate-300 rounded-lg p-3 font-mono text-xl font-bold text-slate-900 focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-
-                  {/* Real-time Delta Indicator */}
-                  {intakeAssessment && (
-                    <div
-                      className={`p-3 rounded-xl border text-xs ${
-                        intakeAssessment.isDiscrepant
-                          ? 'bg-amber-50 border-amber-200 text-amber-900'
-                          : 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      }`}
-                    >
-                      <div className="flex justify-between font-mono font-bold">
-                        <span>Discrepancy Delta:</span>
-                        <span>
-                          {intakeAssessment.deltaKg > 0 ? `+${intakeAssessment.deltaKg.toFixed(1)}` : intakeAssessment.deltaKg.toFixed(1)} kg ({intakeAssessment.deltaPercent.toFixed(1)}%)
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] leading-tight">
-                        {intakeAssessment.isDiscrepant
-                          ? 'Variance exceeds the ±5% threshold. Will be flagged for supervisor review.'
-                          : 'Within allowable ±5% moisture and portable scale calibration tolerance.'}
-                      </p>
-                    </div>
-                  )}
-
-                  <div>
-                    <label htmlFor="intake-notes" className="block font-medium text-slate-700 mb-1">
-                      Scale Calibration Log / Notes
-                    </label>
-                    <input
-                      id="intake-notes"
-                      type="text"
-                      value={scaleNotes}
-                      onChange={(e) => setScaleNotes(e.target.value)}
-                      className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-slate-800"
                     />
                   </div>
 
@@ -304,6 +274,26 @@ export const AggregationHub: React.FC = () => {
                 </>
               )}
             </form>
+
+            {lastReading && (
+              <div
+                role="status"
+                data-testid="intake-result"
+                className={`p-4 rounded-xl border text-xs space-y-1 ${
+                  lastReading.isDiscrepant ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                }`}
+              >
+                <p className="font-mono font-bold break-all">{lastReading.lotId}</p>
+                <div className="flex justify-between"><span>{t('Doorstep', 'দরজায়')}</span><strong>{lastReading.fieldKg} kg</strong></div>
+                <div className="flex justify-between"><span>{t('Hub scale', 'হাবের স্কেল')}</span><strong>{lastReading.hubKg} kg</strong></div>
+                <div className="flex justify-between"><span>{t('Difference', 'পার্থক্য')}</span><strong>{lastReading.deltaKg > 0 ? '+' : ''}{lastReading.deltaKg.toFixed(1)} kg ({lastReading.deltaPercent.toFixed(1)}%)</strong></div>
+                <p className="pt-1">
+                  {lastReading.isDiscrepant
+                    ? t(`More than ±${SCALE_TOLERANCE_PERCENT}%. A supervisor has to review it before points are paid.`, `±${SCALE_TOLERANCE_PERCENT}%-এর বেশি। পয়েন্ট দেওয়ার আগে সুপারভাইজার দেখবেন।`)
+                    : t(`Within ±${SCALE_TOLERANCE_PERCENT}%. Accepted.`, `±${SCALE_TOLERANCE_PERCENT}%-এর মধ্যে। গৃহীত।`)}
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Incoming Lots Queue Table */}
@@ -312,7 +302,11 @@ export const AggregationHub: React.FC = () => {
               Active Lots at Aggregation Hub
             </h3>
             {pendingIntakeLots.length === 0 && (
-              <p className="text-xs text-slate-500">No lots are waiting for the scale. Collectors hand lots over from the field app.</p>
+              <p className="text-xs text-slate-500">
+                {stillWithCollectors > 0
+                  ? t(`Nothing to weigh yet. ${stillWithCollectors} lot(s) are still with collectors.`, `এখন ওজনের কিছু নেই। ${stillWithCollectors}টি লট সংগ্রাহকের কাছে আছে।`)
+                  : t('Nothing to weigh. Lots appear here when a collector hands them over.', 'ওজনের কিছু নেই। সংগ্রাহক হস্তান্তর করলে লট এখানে আসবে।')}
+              </p>
             )}
 
             <div className="overflow-x-auto">
@@ -334,12 +328,12 @@ export const AggregationHub: React.FC = () => {
                       <td className="py-3 px-3 font-sans text-slate-700">
                         {lot.material.replace(/_/g, ' ')}
                       </td>
-                      <td className="py-3 px-3 text-slate-600">{lot.initialFieldWeightKg} kg</td>
+                      <td className="py-3 px-3 text-slate-600">{isAwaitingHubScale(lot) ? t('hidden', 'গোপন') : `${lot.initialFieldWeightKg} kg`}</td>
                       <td className="py-3 px-3 text-slate-900 font-bold">
                         {lot.verifiedHubWeightKg ? `${lot.verifiedHubWeightKg} kg` : '—'}
                       </td>
                       <td className="py-3 px-3 font-sans">
-                        {isOverTolerance(lot.discrepancyPercentage) ? (
+                        {isUnderReview(lot) ? (
                           <span className="text-amber-700 font-semibold text-[11px]">
                             Discrepancy ({lot.discrepancyPercentage}%)
                           </span>
@@ -467,15 +461,9 @@ export const AggregationHub: React.FC = () => {
                   value={sortingLotId}
                   onChange={(e) => {
                     setSortingLotId(e.target.value);
-                    const chosen = lots.find((l) => l.id === e.target.value);
-                    if (chosen) {
-                      const w = chosen.verifiedHubWeightKg ?? chosen.initialFieldWeightKg;
-                      const a = Number((w * 0.8).toFixed(1));
-                      const b = Number((w * 0.15).toFixed(1));
-                      setGradeAWeight(a);
-                      setColoredWeight(b);
-                      setResidueKg(Number((w - a - b).toFixed(1)));
-                    }
+                    setGradeAText('');
+                    setColoredText('');
+                    setResidueText('');
                   }}
                   className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2.5 min-h-11 font-mono text-slate-900"
                 >
@@ -502,9 +490,9 @@ export const AggregationHub: React.FC = () => {
                         type="number"
                         step="0.1"
                         min="0"
-                        required
-                        value={gradeAWeight}
-                        onChange={(e) => setGradeAWeight(parseFloat(e.target.value) || 0)}
+                        placeholder="0.0"
+                        value={gradeAText}
+                        onChange={(e) => setGradeAText(e.target.value)}
                         className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono font-bold text-slate-900"
                       />
                     </div>
@@ -519,9 +507,9 @@ export const AggregationHub: React.FC = () => {
                         type="number"
                         step="0.1"
                         min="0"
-                        required
-                        value={coloredWeight}
-                        onChange={(e) => setColoredWeight(parseFloat(e.target.value) || 0)}
+                        placeholder="0.0"
+                        value={coloredText}
+                        onChange={(e) => setColoredText(e.target.value)}
                         className="w-full bg-white border border-slate-300 rounded-lg p-2 font-mono font-bold text-slate-900"
                       />
                     </div>
@@ -542,9 +530,9 @@ export const AggregationHub: React.FC = () => {
                         type="number"
                         step="0.1"
                         min="0"
-                        required
-                        value={residueKg}
-                        onChange={(e) => setResidueKg(parseFloat(e.target.value) || 0)}
+                        placeholder="0.0"
+                        value={residueText}
+                        onChange={(e) => setResidueText(e.target.value)}
                         className="w-full bg-white border border-rose-300 rounded-lg p-2 font-mono font-bold text-rose-900"
                       />
                     </div>
@@ -575,10 +563,10 @@ export const AggregationHub: React.FC = () => {
                     ) : (
                       <div className="font-sans mt-1">{t('Mass balance reconciles.', 'ভরের হিসাব মিলেছে।')}</div>
                     )}
-                    {sortingGapKg > 0.5 && (
+                    {sortingGapKg > MASS_TOLERANCE_KG && gradeAWeight + coloredWeight > 0 && (
                       <button
                         type="button"
-                        onClick={() => setResidueKg(Number((residueKg + sortingGapKg).toFixed(1)))}
+                        onClick={() => setResidueText((residueKg + sortingGapKg).toFixed(1))}
                         className="mt-2 px-3 min-h-11 bg-white border border-amber-400 text-amber-900 rounded-lg font-sans font-semibold cursor-pointer"
                       >
                         {t('Record the gap as residue', 'পার্থক্য অবশিষ্ট হিসেবে লিখুন')}
@@ -614,13 +602,13 @@ export const AggregationHub: React.FC = () => {
               )}
               {dispatchableLots.map((lot) => {
                 const fallback = defaultProcessorForLot(lot);
-                const kg = lot.verifiedHubWeightKg ?? lot.initialFieldWeightKg;
+                const kg = lotKg(lot);
                 return (
                   <div
                     key={lot.id}
                     className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex flex-col gap-3 text-xs"
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                       <div className="min-w-0">
                         <div className="font-mono font-bold text-slate-900 break-all">{lot.id}</div>
                         <div className="text-slate-600 mt-0.5">{routeFor(lot.material).label} · {lot.location}</div>
@@ -628,7 +616,7 @@ export const AggregationHub: React.FC = () => {
                           {lot.parentLotId ? `Sorted from ${lot.parentLotId} · ` : ''}Certified mass: {kg} kg
                         </div>
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:shrink-0">
                         <EvidenceBadge level={lot.evidenceLevel} />
                         <span className="font-mono font-bold text-slate-900">{kg} kg</span>
                       </div>

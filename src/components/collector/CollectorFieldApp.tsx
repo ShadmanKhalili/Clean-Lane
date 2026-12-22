@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { isOverTolerance } from '../../domain/rules';
-import { canHandOverToHub } from '../../domain/lots';
+import { canHandOverToHub, isAwaitingHubScale } from '../../domain/lots';
+import { isOpenJob } from '../../domain/lifecycle';
+import { COLLECTORS } from '../../domain/collectors';
+import { localDay } from '../../utils/seedTime';
 import { useApp } from '../../context/AppContext';
-import { MaterialCategory, PickupJob, MaterialLot } from '../../types';
+import { MaterialCategory, PickupFailure, PickupJob, MaterialLot } from '../../types';
 import { MaterialGlyph, MATERIALS } from '../../design/materials';
 import { Confetti, EmptyState, RickshawBand } from '../../design/Celebrate';
 import { QrCodeScannerModal } from './QrCodeScannerModal';
@@ -14,9 +17,9 @@ import {
   SyncBanner,
   WeighPad,
   fmtNum,
+  jobWhen,
   pick,
   useSunMode,
-  windowText,
   type WeighResult
 } from './collectorKit';
 import {
@@ -41,9 +44,13 @@ import {
 } from 'lucide-react';
 
 type Destination = 'jobs' | 'route' | 'handovers' | 'account';
-type ExceptionReason = 'customer_unavailable' | 'inaccessible' | 'contaminated_stream' | 'cancelled_at_door';
+type ExceptionReason = Exclude<PickupFailure, 'cancelled_by_customer'>;
 
-const ACTIVE: PickupJob['status'][] = ['PENDING', 'ACCEPTED', 'EN_ROUTE'];
+/** Minutes after midnight at which "02:00 PM - 04:00 PM" starts. */
+const startMinutes = (window: string) => {
+  const m = /(\d+):(\d+)\s*(AM|PM)/i.exec(window);
+  return m ? ((Number(m[1]) % 12) + (/pm/i.test(m[3]) ? 12 : 0)) * 60 + Number(m[2]) : 0;
+};
 
 const OUTCOME_LABEL: Record<NonNullable<PickupJob['outcome']>, [string, string]> = {
   COLLECTED: ['Collected', 'সংগৃহীত'],
@@ -51,6 +58,14 @@ const OUTCOME_LABEL: Record<NonNullable<PickupJob['outcome']>, [string, string]>
   CUSTOMER_UNAVAILABLE: ['Customer not home', 'গ্রাহক অনুপস্থিত'],
   CANNOT_ACCESS: ['Could not get in', 'প্রবেশ করা যায়নি'],
   MATERIAL_UNSUITABLE: ['Material unsuitable', 'উপাদান অনুপযুক্ত']
+};
+
+const REASON_LABEL: Record<PickupFailure, [string, string]> = {
+  customer_unavailable: ['Customer not home', 'গ্রাহক অনুপস্থিত'],
+  inaccessible: ['Could not get in', 'প্রবেশ করা যায়নি'],
+  contaminated_stream: ['Material unsuitable', 'উপাদান অনুপযুক্ত'],
+  cancelled_at_door: ['Cancelled at the door', 'দরজায় বাতিল'],
+  cancelled_by_customer: ['Customer cancelled', 'গ্রাহক বাতিল করেছেন']
 };
 
 const MaterialChips: React.FC<{ materials: MaterialCategory[]; lang: 'en' | 'bn'; big?: boolean }> = ({ materials, lang, big }) => (
@@ -67,34 +82,45 @@ const MaterialChips: React.FC<{ materials: MaterialCategory[]; lang: 'en' | 'bn'
 );
 
 export const CollectorFieldApp: React.FC = () => {
-  const { jobs, lots, acceptJob, completeJob, recordJobException, isOfflineMode, setIsOfflineMode, offlineQueueCount, syncOfflineQueue, lang } = useApp();
+  const { jobs: allJobs, lots, currentCollector, setCurrentCollectorId, acceptJob, completeJob, recordJobException, isOfflineMode, setIsOfflineMode, offlineQueueCount, syncOfflineQueue, showToast, lang } = useApp();
   const t = (en: string, bn: string) => pick(lang, en, bn);
   const [sun, setSun] = useSunMode();
 
   const [dest, setDest] = useState<Destination>('jobs');
   const [view, setView] = useState<'focus' | 'list'>('focus');
   const [listFilter, setListFilter] = useState<'open' | 'completed' | 'exceptions'>('open');
-  const [focusIdx, setFocusIdx] = useState(0);
+  const [focusId, setFocusId] = useState<string | null>(null);
 
   const [weighJobId, setWeighJobId] = useState<string | null>(null);
   const [exceptionJobId, setExceptionJobId] = useState<string | null>(null);
   const [exceptionReason, setExceptionReason] = useState<ExceptionReason>('customer_unavailable');
-  const [tag, setTag] = useState('');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [scannerMode, setScannerMode] = useState<'lot' | 'job' | 'any'>('any');
   const [lotForHandover, setLotForHandover] = useState<MaterialLot | null>(null);
-  const [receipt, setReceipt] = useState<{ jobId: string; kg: number; offline: boolean; code?: string; lotId?: string } | null>(null);
+  const [receipt, setReceipt] = useState<{ jobId: string; offline: boolean } | null>(null);
   const [announce, setAnnounce] = useState('');
 
-  const todayJobs = useMemo(() => jobs.filter((j) => ACTIVE.includes(j.status) || /today/i.test(j.scheduledWindow)), [jobs]);
-  const active = useMemo(() => jobs.filter((j) => ACTIVE.includes(j.status)), [jobs]);
-  const doneToday = todayJobs.filter((j) => !ACTIVE.includes(j.status)).length;
-  const idx = active.length ? Math.min(focusIdx, active.length - 1) : 0;
-  const current = active[idx];
+  // A collector sees their own jobs only, in the order of the day.
+  const jobs = useMemo(
+    () =>
+      allJobs
+        .filter((j) => j.collectorId === currentCollector.id)
+        .sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate) || startMinutes(a.scheduledWindow) - startMinutes(b.scheduledWindow)),
+    [allJobs, currentCollector.id]
+  );
+  const today = localDay();
+  const open = jobs.filter(isOpenJob);
+  const active = open.filter((j) => j.scheduledDate <= today); // includes anything left over from before
+  const later = open.filter((j) => j.scheduledDate > today);
+  const todayJobs = jobs.filter((j) => j.scheduledDate === today || (j.scheduledDate < today && isOpenJob(j)));
+  const doneToday = todayJobs.length - active.length;
+  const current = open.find((j) => j.id === focusId) ?? active[0];
+  const idx = current ? active.indexOf(current) : -1; // -1: a later job opened from the list
   const weighJob = jobs.find((j) => j.id === weighJobId) ?? null;
   const exceptionJob = jobs.find((j) => j.id === exceptionJobId) ?? null;
-  const awaitingHandover = lots.filter(canHandOverToHub);
-  const handoverLots = [...lots].sort((a, b) => Number(canHandOverToHub(b)) - Number(canHandOverToHub(a)));
+  const myLots = lots.filter((l) => !l.parentLotId && l.primaryCollector === currentCollector.name);
+  const awaitingHandover = myLots.filter(canHandOverToHub);
+  const handoverLots = [...myLots].sort((a, b) => Number(canHandOverToHub(b)) - Number(canHandOverToHub(a)));
 
   const EXCEPTIONS: { id: ExceptionReason; en: string; bn: string }[] = [
     { id: 'customer_unavailable', en: 'Customer is not home', bn: 'গ্রাহক বাসায় নেই' },
@@ -103,10 +129,7 @@ export const CollectorFieldApp: React.FC = () => {
     { id: 'cancelled_at_door', en: 'Customer cancelled at the door', bn: 'দরজায় গ্রাহক বাতিল করেছেন' }
   ];
 
-  const openWeigh = (job: PickupJob) => {
-    setTag(`TAG-${job.id.replace(/^JOB-/, '')}-${(job.expectedMaterials[0] || 'PET_BOTTLES').split('_')[0]}`);
-    setWeighJobId(job.id);
-  };
+  const openWeigh = (job: PickupJob) => setWeighJobId(job.id);
 
   const handleAccept = (job: PickupJob) => {
     acceptJob(job.id);
@@ -114,32 +137,37 @@ export const CollectorFieldApp: React.FC = () => {
   };
 
   const handleWeighConfirm = (job: PickupJob, r: WeighResult) => {
-    completeJob(job.id, {
+    setWeighJobId(null);
+    const saved = completeJob(job.id, {
       outcome: r.partial ? 'PARTIALLY_COLLECTED' : 'COLLECTED',
-      materialWeights: [{ category: r.material, weightKg: r.kg, bagCount: r.bags }],
-      totalWeightKg: r.kg,
+      materialWeights: r.readings.map((x) => ({ category: x.material, weightKg: x.kg, bagCount: x.bags })),
       weightMethod: r.basis,
       photoEvidenceRecorded: r.photo,
-      uncollectedNotes: r.partial ? r.note : '',
-      contaminationObservation: ''
+      uncollectedNotes: r.partial ? r.note : ''
     });
-    setReceipt({ jobId: job.id, kg: r.kg, offline: isOfflineMode });
-    setWeighJobId(null);
+    if (!saved) return;
+    setFocusId(null);
+    setReceipt({ jobId: job.id, offline: isOfflineMode });
     setAnnounce(
       isOfflineMode
-        ? t(`${r.kg} kg saved on phone, will sync`, `${fmtNum(r.kg, 'bn')} কেজি ফোনে সংরক্ষিত, পরে সিঙ্ক হবে`)
-        : t(`${r.kg} kg recorded`, `${fmtNum(r.kg, 'bn')} কেজি রেকর্ড হয়েছে`)
+        ? t(`${saved.totalKg} kg saved on phone, will sync`, `${fmtNum(saved.totalKg, 'bn')} কেজি ফোনে সংরক্ষিত, পরে সিঙ্ক হবে`)
+        : t(`${saved.totalKg} kg recorded`, `${fmtNum(saved.totalKg, 'bn')} কেজি রেকর্ড হয়েছে`)
     );
   };
 
+  const openJob = (job: PickupJob) => {
+    setDest('jobs');
+    setView('focus');
+    setReceipt(null);
+    setFocusId(job.id);
+  };
+
   const handleScanResult = (scannedText: string, matchedLot?: MaterialLot, matchedJob?: PickupJob) => {
-    if (matchedLot) setLotForHandover(matchedLot);
-    else if (matchedJob) openWeigh(matchedJob);
-    else {
-      const lot = lots.find((l) => l.id.toLowerCase() === scannedText.toLowerCase());
-      if (lot) setLotForHandover(lot);
-      else setTag(scannedText);
-    }
+    const lot = matchedLot ?? lots.find((l) => l.id.toLowerCase() === scannedText.toLowerCase());
+    const job = matchedJob && jobs.find((j) => j.id === matchedJob.id && isOpenJob(j));
+    if (lot) setLotForHandover(lot);
+    else if (job) openJob(job);
+    else showToast(t('That code is not one of your jobs or lots.', 'এই কোডটি আপনার কোনো কাজ বা লটের নয়।'));
   };
 
   const submitException = (e: React.FormEvent) => {
@@ -161,7 +189,7 @@ export const CollectorFieldApp: React.FC = () => {
   ];
 
   /* ---------------- focus card ---------------- */
-  const FocusCard = () => {
+  const focusCard = () => {
     if (receipt && receiptJob?.fieldReport) {
       const fr = receiptJob.fieldReport;
       return (
@@ -180,7 +208,17 @@ export const CollectorFieldApp: React.FC = () => {
           </div>
           <dl className="cf-soft grid grid-cols-2 gap-3 p-3 text-left text-[.9em]">
             <div><dt className="cf-muted">{t('Customer code', 'গ্রাহক কোড')}</dt><dd className="font-mono font-extrabold">{fr.customerAckCode}</dd></div>
-            <div><dt className="cf-muted">{t('Lot', 'লট')}</dt><dd className="break-all font-mono font-extrabold">{fr.batchLotId}</dd></div>
+            <div><dt className="cf-muted">{t('Bags', 'ব্যাগ')}</dt><dd className="font-extrabold">{fmtNum(fr.materialWeights.reduce((a, w) => a + w.bagCount, 0), lang)}</dd></div>
+            {fr.materialWeights.map((w, i) => (
+              <div key={w.category} className="col-span-2 flex items-center gap-2 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white"><MaterialGlyph material={w.category} size={20} /></span>
+                <dt className="min-w-0 flex-1">
+                  <span className="font-extrabold">{t(MATERIALS[w.category].en, MATERIALS[w.category].bn)}</span>
+                  <span className="block break-all font-mono text-[.8em] cf-muted">{fr.lotIds[i]}</span>
+                </dt>
+                <dd className="font-extrabold">{fmtNum(w.weightKg, lang)} {t('kg', 'কেজি')}</dd>
+              </div>
+            ))}
           </dl>
           <p className="cf-muted text-[.9em]">{t('Next: bring it to the hub — see “Hub drop-off”.', 'এরপর: হাবে নিয়ে যান — “হাবে জমা” দেখুন।')}</p>
           <button type="button" className="cf-btn cf-btn-primary w-full !min-h-[64px] !text-[1.1em]" onClick={() => setReceipt(null)} data-testid="receipt-next">
@@ -199,9 +237,16 @@ export const CollectorFieldApp: React.FC = () => {
               title={t('All done for today', 'আজকের কাজ শেষ')}
               body={t('Every job is collected or reported. Bring the bags to the hub and you are finished.', 'সব কাজ সংগৃহীত বা জানানো হয়েছে। ব্যাগগুলো হাবে নিয়ে গেলেই শেষ।')}
               action={
-                <button type="button" className="cf-btn cf-btn-primary" onClick={() => setDest('handovers')}>
-                  <PackageCheck size={20} aria-hidden="true" /> {t('Go to hub drop-off', 'হাবে জমা দিতে যান')}
-                </button>
+                <div className="space-y-2">
+                  <button type="button" className="cf-btn cf-btn-primary w-full" onClick={() => setDest('handovers')}>
+                    <PackageCheck size={20} aria-hidden="true" /> {t('Go to hub drop-off', 'হাবে জমা দিতে যান')}
+                  </button>
+                  {later.length > 0 && (
+                    <button type="button" className="cf-btn w-full" onClick={() => { setListFilter('open'); setView('list'); }}>
+                      {t(`See ${later.length} later job${later.length > 1 ? 's' : ''}`, `পরের দিনের ${fmtNum(later.length, 'bn')}টি কাজ দেখুন`)}
+                    </button>
+                  )}
+                </div>
               }
             />
           </div>
@@ -214,10 +259,12 @@ export const CollectorFieldApp: React.FC = () => {
       <section aria-labelledby="cf-addr" className="cf-card space-y-4 p-5" key={current.id}>
         <div className="flex items-center justify-between gap-2">
           <p className="cf-chip !py-1 !pl-3 whitespace-nowrap" data-testid="job-progress">
-            {t(`Job ${doneToday + idx + 1} of ${todayJobs.length}`, `${fmtNum(doneToday + idx + 1, 'bn')} / ${fmtNum(todayJobs.length, 'bn')} নম্বর কাজ`)}
+            {idx < 0
+              ? t('Later job', 'পরের দিনের কাজ')
+              : t(`Job ${doneToday + idx + 1} of ${todayJobs.length}`, `${fmtNum(doneToday + idx + 1, 'bn')} / ${fmtNum(todayJobs.length, 'bn')} নম্বর কাজ`)}
           </p>
           <span className="cf-chip !py-1 !px-3 min-w-0 text-[.8em]" style={{ background: 'transparent' }}>
-            <Clock size={16} aria-hidden="true" /> {windowText(current.scheduledWindow, lang)}
+            <Clock size={16} aria-hidden="true" /> {jobWhen(current, lang)}
           </span>
         </div>
 
@@ -255,7 +302,7 @@ export const CollectorFieldApp: React.FC = () => {
           >
             <Ban size={18} aria-hidden="true" /> {t("Can't collect", 'সংগ্রহ হচ্ছে না')}
           </button>
-          <button type="button" className="cf-btn !gap-1.5 !px-2 !text-[.9em] whitespace-nowrap" onClick={() => setFocusIdx((idx + 1) % Math.max(1, active.length))} disabled={active.length < 2}>
+          <button type="button" className="cf-btn !gap-1.5 !px-2 !text-[.9em] whitespace-nowrap" onClick={() => setFocusId(active[(idx + 1) % active.length]?.id ?? null)} disabled={active.length < (idx < 0 ? 1 : 2)}>
             {t('Next job', 'পরের কাজ')} <ChevronRight size={18} aria-hidden="true" />
           </button>
         </div>
@@ -380,10 +427,10 @@ export const CollectorFieldApp: React.FC = () => {
               {/* progress dots */}
               <ol className="flex gap-1.5" aria-hidden="true">
                 {todayJobs.map((j) => (
-                  <li key={j.id} className="h-2 flex-1 rounded-full" style={{ background: !ACTIVE.includes(j.status) ? 'var(--prim)' : j.id === current?.id ? 'var(--acc)' : 'var(--line)', border: 'var(--bw) solid var(--line)' }} />
+                  <li key={j.id} className="h-2 flex-1 rounded-full" style={{ background: !isOpenJob(j) ? 'var(--prim)' : j.id === current?.id ? 'var(--acc)' : 'var(--line)', border: 'var(--bw) solid var(--line)' }} />
                 ))}
               </ol>
-              <FocusCard />
+              {focusCard()}
             </>
           )}
 
@@ -391,7 +438,7 @@ export const CollectorFieldApp: React.FC = () => {
             <>
               <div className="grid grid-cols-3 gap-1" role="group" aria-label={t('Job filter', 'কাজের ফিল্টার')}>
                 {([
-                  ['open', 'To do', 'বাকি', active.length],
+                  ['open', 'To do', 'বাকি', open.length],
                   ['completed', 'Done', 'শেষ', jobs.filter((j) => j.status === 'COMPLETED').length],
                   ['exceptions', 'Not collected', 'সংগ্রহ হয়নি', jobs.filter((j) => j.status === 'EXCEPTION').length]
                 ] as const).map(([id, en, bn, n]) => (
@@ -408,7 +455,7 @@ export const CollectorFieldApp: React.FC = () => {
                 ))}
               </div>
               {(() => {
-                const rows = jobs.filter((j) => (listFilter === 'open' ? ACTIVE.includes(j.status) : listFilter === 'completed' ? j.status === 'COMPLETED' : j.status === 'EXCEPTION'));
+                const rows = jobs.filter((j) => (listFilter === 'open' ? isOpenJob(j) : listFilter === 'completed' ? j.status === 'COMPLETED' : j.status === 'EXCEPTION'));
                 if (!rows.length)
                   return (
                     <EmptyState
@@ -422,16 +469,13 @@ export const CollectorFieldApp: React.FC = () => {
                       <h2 className="text-[1.1em] font-extrabold leading-snug">{job.customerAddress}</h2>
                       <span className="cf-muted shrink-0 font-mono text-[.75em]">{job.id.replace('JOB-', '')}</span>
                     </div>
-                    <p className="cf-muted flex items-center gap-1.5 text-[.9em] font-semibold"><Clock size={14} aria-hidden="true" /> {windowText(job.scheduledWindow, lang)}</p>
+                    <p className="cf-muted flex items-center gap-1.5 text-[.9em] font-semibold"><Clock size={14} aria-hidden="true" /> {jobWhen(job, lang)}</p>
                     <MaterialChips materials={job.expectedMaterials} lang={lang} />
-                    {ACTIVE.includes(job.status) ? (
+                    {isOpenJob(job) ? (
                       <button
                         type="button"
                         className="cf-btn cf-btn-primary w-full"
-                        onClick={() => {
-                          setFocusIdx(Math.max(0, active.findIndex((a) => a.id === job.id)));
-                          setView('focus');
-                        }}
+                        onClick={() => openJob(job)}
                       >
                         {t('Open this job', 'এই কাজ খুলুন')} <ChevronRight size={18} aria-hidden="true" />
                       </button>
@@ -441,7 +485,7 @@ export const CollectorFieldApp: React.FC = () => {
                         {job.fieldReport.syncStatus === 'pending_sync_offline' && <span className="cf-chip !py-0.5 !text-[.8em]">{t('on phone', 'ফোনে')}</span>}
                       </p>
                     ) : (
-                      <p className="flex items-center gap-2 font-extrabold"><Ban size={18} aria-hidden="true" /> {job.outcome ? t(...OUTCOME_LABEL[job.outcome]) : job.exceptionReason?.replace(/_/g, ' ')}</p>
+                      <p className="flex items-center gap-2 font-extrabold"><Ban size={18} aria-hidden="true" /> {job.outcome ? t(...OUTCOME_LABEL[job.outcome]) : t(...REASON_LABEL[job.exceptionReason ?? 'customer_unavailable'])}</p>
                     )}
                   </article>
                 ));
@@ -463,14 +507,14 @@ export const CollectorFieldApp: React.FC = () => {
           ) : (
             <ol className="space-y-2">
               {todayJobs.map((job, i) => (
-                <li key={job.id} className="cf-card flex items-start gap-3 p-4" style={!ACTIVE.includes(job.status) ? { opacity: 0.6 } : undefined}>
+                <li key={job.id} className="cf-card flex items-start gap-3 p-4" style={!isOpenJob(job) ? { opacity: 0.6 } : undefined}>
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-lg font-extrabold" style={{ background: 'var(--prim)', color: 'var(--prim-fg)' }}>{fmtNum(i + 1, lang)}</span>
                   <div className="min-w-0 flex-1">
                     <p className="font-extrabold leading-snug">{job.customerAddress}</p>
-                    <p className="cf-muted text-[.88em]">{windowText(job.scheduledWindow, lang)}</p>
+                    <p className="cf-muted text-[.88em]">{jobWhen(job, lang)}</p>
                     <div className="mt-2"><MaterialChips materials={job.expectedMaterials} lang={lang} /></div>
                   </div>
-                  {!ACTIVE.includes(job.status) && <CheckCircle size={22} aria-label={t('Finished', 'শেষ')} />}
+                  {!isOpenJob(job) && <CheckCircle size={22} aria-label={t('Finished', 'শেষ')} />}
                 </li>
               ))}
             </ol>
@@ -514,7 +558,9 @@ export const CollectorFieldApp: React.FC = () => {
                 {canHandOverToHub(lot) ? (
                   <button type="button" className="cf-btn cf-btn-primary w-full" onClick={() => setLotForHandover(lot)}>{t('Hand over at hub', 'হাবে হস্তান্তর')}</button>
                 ) : (
-                  <p className="cf-muted flex items-center gap-1.5 text-[.9em] font-bold"><CheckCircle size={16} aria-hidden="true" /> {t('Handed over', 'হস্তান্তরিত')}</p>
+                  <p className="cf-muted flex items-center gap-1.5 text-[.9em] font-bold">
+                    <CheckCircle size={16} aria-hidden="true" /> {isAwaitingHubScale(lot) ? t('Handed over. The hub will weigh it.', 'হস্তান্তরিত। হাব ওজন করবে।') : t('Handed over', 'হস্তান্তরিত')}
+                  </p>
                 )}
               </article>
             ))
@@ -528,8 +574,8 @@ export const CollectorFieldApp: React.FC = () => {
           <h1 id="cf-me" className="font-display text-[1.35em] font-extrabold">{t('Me & my equipment', 'আমি ও আমার সরঞ্জাম')}</h1>
           <dl className="divide-y" style={{ borderColor: 'var(--line)' }}>
             {[
-              [t('Name', 'নাম'), 'Tariq Hossain · #TH-882'],
-              [t('Vehicle', 'যানবাহন'), t('Electric cargo trike #DH-14', 'বৈদ্যুতিক কার্গো ট্রাইক #DH-14')],
+              [t('Name', 'নাম'), `${currentCollector.name} · ${currentCollector.badge}`],
+              [t('Vehicle', 'যানবাহন'), t(currentCollector.vehicle, currentCollector.vehicleBn)],
               [t('Scale', 'স্কেল'), t('Certified hanging scale HS-50', 'সনদপ্রাপ্ত ঝুলন্ত স্কেল HS-50')],
               [t('Scale checked', 'স্কেল পরীক্ষা'), t('9 days ago · good for 30 days (sample)', '৯ দিন আগে · ৩০ দিন বৈধ (নমুনা)')]
             ].map(([k, v]) => (
@@ -539,6 +585,27 @@ export const CollectorFieldApp: React.FC = () => {
               </div>
             ))}
           </dl>
+          <div className="pt-3">
+            <p className="cf-muted text-[.85em] font-bold">{t('Demo: see the app as another collector', 'ডেমো: অন্য সংগ্রাহক হিসেবে দেখুন')}</p>
+            <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label={t('Collector', 'সংগ্রাহক')}>
+              {COLLECTORS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={c.id === currentCollector.id}
+                  onClick={() => {
+                    setCurrentCollectorId(c.id);
+                    setFocusId(null);
+                    setReceipt(null);
+                  }}
+                  className="cf-btn !px-2 !text-[.9em]"
+                  style={c.id === currentCollector.id ? { background: 'var(--prim)', color: 'var(--prim-fg)' } : undefined}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
         </section>
       )}
 
@@ -550,12 +617,6 @@ export const CollectorFieldApp: React.FC = () => {
           who={weighJob.customerAddress.split(',')[0]}
           materials={weighJob.expectedMaterials}
           offline={isOfflineMode}
-          tag={tag}
-          onTag={setTag}
-          onScan={() => {
-            setScannerMode('any');
-            setIsScannerOpen(true);
-          }}
           onCancel={() => setWeighJobId(null)}
           onConfirm={(r) => handleWeighConfirm(weighJob, r)}
         />

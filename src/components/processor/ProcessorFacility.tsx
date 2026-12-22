@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
+import { IllustrativeTag } from '../common/IllustrativeTag';
 import { useApp } from '../../context/AppContext';
 import { EvidenceBadge } from '../common/EvidenceBadge';
-import { isReadyForProcessing } from '../../domain/lots';
+import { MASS_TOLERANCE_KG, isReadyForProcessing, lotKg } from '../../domain/lots';
 import { KNOWN_PROCESSORS, PROCESS_TYPE_LABELS, defaultProcessorForLot, routeFor } from './materialRouting';
 import { Factory, FileText, RefreshCcw } from 'lucide-react';
 
@@ -19,36 +20,42 @@ export const ProcessorFacility: React.FC = () => {
   const [processType, setProcessType] = useState<
     'MECHANICAL_PET_FLAKING' | 'HDPE_PELLETIZING' | 'PULPING_AND_CORRUGATING' | 'ALUMINUM_SMELTING'
   >('MECHANICAL_PET_FLAKING');
-  const [outputYieldKg, setOutputYieldKg] = useState<number>(0);
-  const [processLossKg, setProcessLossKg] = useState<number>(0);
+  const [yieldText, setYieldText] = useState('');
+  const [lossText, setLossText] = useState('');
+  const outputYieldKg = parseFloat(yieldText) || 0;
+  const processLossKg = parseFloat(lossText) || 0;
   const [certId, setCertId] = useState<string>(`CERT-DISP-BP-${Math.floor(1000 + Math.random() * 9000)}`);
 
   // Leaf lots (never a parent whose children were sorted out) with no outcome on record yet.
   const eligibleLots = lots.filter((l) => isReadyForProcessing(l, processingDispositions));
-  const selectedLot = lots.find((l) => l.id === selectedLotId);
-  const receivedKg = selectedLot ? selectedLot.verifiedHubWeightKg ?? selectedLot.initialFieldWeightKg : 0;
+  const selectedLot = eligibleLots.find((l) => l.id === selectedLotId);
+  const receivedKg = selectedLot ? lotKg(selectedLot) : 0;
   const accountedKg = Number((outputYieldKg + processLossKg).toFixed(2));
+  const gapKg = Number((receivedKg - accountedKg).toFixed(2));
   const massError = !selectedLot
     ? null
     : outputYieldKg < 0 || processLossKg < 0
     ? t('Yield and loss cannot be negative.', 'আউটপুট ও ক্ষতি ঋণাত্মক হতে পারে না।')
-    : accountedKg > receivedKg + 0.001
+    : gapKg < -MASS_TOLERANCE_KG
     ? t(
         `Yield + loss (${accountedKg} kg) exceeds the ${receivedKg} kg received. Reduce one of them.`,
         `আউটপুট + ক্ষতি (${accountedKg} কেজি) প্রাপ্ত ${receivedKg} কেজির বেশি।`
       )
+    : gapKg > MASS_TOLERANCE_KG
+    ? t(`${gapKg.toFixed(1)} kg still to account for.`, `${gapKg.toFixed(1)} কেজির হিসাব বাকি।`)
+    : outputYieldKg <= 0
+    ? t('Enter how much usable material came out.', 'কতটা ব্যবহারযোগ্য উপাদান বের হলো লিখুন।')
     : null;
 
   const handleLotChange = (lotId: string) => {
     setSelectedLotId(lotId);
     const chosen = lots.find((l) => l.id === lotId);
     if (chosen) {
-      const w = chosen.verifiedHubWeightKg ?? chosen.initialFieldWeightKg;
       const route = routeFor(chosen.material);
       setProcessType(route.processType);
       setProcessorName(defaultProcessorForLot(chosen));
-      setOutputYieldKg(Number((w * 0.92).toFixed(1)));
-      setProcessLossKg(Number((w - Number((w * 0.92).toFixed(1))).toFixed(1)));
+      setYieldText('');
+      setLossText('');
     }
   };
 
@@ -56,14 +63,8 @@ export const ProcessorFacility: React.FC = () => {
     e.preventDefault();
     if (!selectedLotId || massError) return;
 
-    recordProcessingOutcome(
-      selectedLotId,
-      processorName,
-      processType,
-      outputYieldKg,
-      processLossKg,
-      certId
-    );
+    const saved = recordProcessingOutcome(selectedLotId, { processorName, processType, outputYieldKg, processLossKg, certificateId: certId.trim() });
+    if (!saved) return;
 
     setSelectedLotId('');
     setCertId(`CERT-DISP-BP-${Math.floor(1000 + Math.random() * 9000)}`);
@@ -74,11 +75,12 @@ export const ProcessorFacility: React.FC = () => {
       {/* Header */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
             <Factory className="w-4 h-4 text-indigo-700" />
             <span className="font-semibold text-slate-800">Licensed Recycler Facility</span>
             <span aria-hidden="true">·</span>
             <span>Department of Environment Licensed Mill (Savar & Narayanganj)</span>
+            <IllustrativeTag lang={lang} />
           </div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 mt-1">
             {t('Processor Receipt & Final Recovery Disposition', 'রিসাইক্লার মিল ও প্রক্রিয়াকরণ ফলাফল')}
@@ -117,12 +119,12 @@ export const ProcessorFacility: React.FC = () => {
                 <option value="">-- Choose eligible lot --</option>
                 {eligibleLots.map((lot) => (
                   <option key={lot.id} value={lot.id}>
-                    {lot.id} · {lot.verifiedHubWeightKg || lot.initialFieldWeightKg} kg ({lot.material})
+                    {lot.id} · {lotKg(lot)} kg ({lot.material})
                   </option>
                 ))}
               </select>
               {eligibleLots.length === 0 && (
-                <p className="text-[11px] text-slate-500 mt-1">No lots are waiting for processing. Dispatch a lot from the aggregation hub.</p>
+                <p className="text-[11px] text-slate-500 mt-1">No lots have arrived. The hub has to send a lot on first.</p>
               )}
             </div>
 
@@ -172,8 +174,9 @@ export const ProcessorFacility: React.FC = () => {
                   min="0"
                   required
                   aria-invalid={Boolean(massError)}
-                  value={outputYieldKg}
-                  onChange={(e) => setOutputYieldKg(parseFloat(e.target.value) || 0)}
+                  placeholder="0.0"
+                  value={yieldText}
+                  onChange={(e) => setYieldText(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-lg p-2.5 font-mono font-bold text-slate-900"
                 />
               </div>
@@ -187,10 +190,10 @@ export const ProcessorFacility: React.FC = () => {
                   type="number"
                   step="0.1"
                   min="0"
-                  required
                   aria-invalid={Boolean(massError)}
-                  value={processLossKg}
-                  onChange={(e) => setProcessLossKg(parseFloat(e.target.value) || 0)}
+                  placeholder="0.0"
+                  value={lossText}
+                  onChange={(e) => setLossText(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-lg p-2.5 font-mono font-bold text-slate-900"
                 />
               </div>
@@ -205,6 +208,15 @@ export const ProcessorFacility: React.FC = () => {
               >
                 <span className="font-mono">Received {receivedKg} kg · yield + loss {accountedKg} kg</span>
                 {massError && <div className="font-semibold mt-1">{massError}</div>}
+                {gapKg > MASS_TOLERANCE_KG && outputYieldKg > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setLossText((processLossKg + gapKg).toFixed(1))}
+                    className="mt-2 min-h-11 rounded-lg border border-rose-300 bg-white px-3 font-semibold cursor-pointer"
+                  >
+                    {t('Record the rest as process loss', 'বাকিটা প্রক্রিয়া ক্ষতি হিসেবে লিখুন')}
+                  </button>
+                )}
               </div>
             )}
 

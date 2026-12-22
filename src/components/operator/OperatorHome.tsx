@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, MessageSquareWarning, PackageX, UserPlus } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { isOverTolerance } from '../../domain/rules';
+import { COLLECTORS } from '../../domain/collectors';
+import { canRetry, isOpenJob, needsCollector } from '../../domain/lifecycle';
+import { isUnderReview } from '../../domain/lots';
+import { localDay } from '../../utils/seedTime';
+import { jobWhen } from '../collector/collectorKit';
 import type { MaterialLot, PickupJob, ServiceComplaint } from '../../types';
 import { EmptyState } from '../../design/Celebrate';
 import { Term } from '../../design/Glossary';
@@ -26,30 +30,28 @@ export const OperatorHome: React.FC<{
   jobs: PickupJob[];
   lots: MaterialLot[];
   complaints: ServiceComplaint[];
-  collectors: string[];
   onOpenTab: (tab: 'dispatch' | 'material' | 'customers') => void;
-}> = ({ jobs, lots, complaints, collectors, onOpenTab }) => {
-  const { reassignJob, resolveComplaint, resolveDiscrepancy, lang, totalCollectedKg } = useApp();
+}> = ({ jobs, lots, complaints, onOpenTab }) => {
+  const { assignJob, retryJob, resolveComplaint, resolveDiscrepancy, lang, totalCollectedKg } = useApp();
   const t = (en: string, bn: string) => (lang === 'en' ? en : bn);
 
   const [handled, setHandled] = useState<{ key: string; text: string }[]>([]);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [pick, setPick] = useState<Record<string, string>>({});
   const [note, setNote] = useState<Record<string, string>>({});
-  const handledKeys = new Set(handled.map((h) => h.key));
+  const today = localDay();
 
   const needs = useMemo<Need[]>(() => {
     const list: Need[] = [];
     for (const j of jobs) {
-      if (j.status === 'PENDING') list.push({ key: `job:${j.id}`, kind: 'job', urgency: /today/i.test(j.scheduledWindow) ? 100 : 80, jobId: j.id, job: j });
-      if (j.status === 'EXCEPTION') list.push({ key: `exc:${j.id}`, kind: 'exception', urgency: 90, jobId: j.id, job: j });
+      if (needsCollector(j)) list.push({ key: `job:${j.id}`, kind: 'job', urgency: j.scheduledDate <= today ? 100 : 80, jobId: j.id, job: j });
+      if (canRetry(j)) list.push({ key: `exc:${j.id}:${j.retries ?? 0}`, kind: 'exception', urgency: 90, jobId: j.id, job: j });
     }
-    for (const l of lots) if (isOverTolerance(l.discrepancyPercentage) && !l.discrepancyResolved) list.push({ key: `lot:${l.id}`, kind: 'weight', urgency: 70, lot: l });
+    for (const l of lots) if (isUnderReview(l)) list.push({ key: `lot:${l.id}`, kind: 'weight', urgency: 70, lot: l });
     for (const c of complaints)
       if (c.status === 'OPEN' || c.status === 'INVESTIGATING') list.push({ key: `cmp:${c.id}`, kind: 'complaint', urgency: c.type === 'MISSED_COLLECTION' ? 65 : 60, complaint: c });
-    return list.filter((n) => !handledKeys.has(n.key)).sort((a, b) => b.urgency - a.urgency);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jobs, lots, complaints, handled]);
+    return list.sort((a, b) => b.urgency - a.urgency);
+  }, [jobs, lots, complaints, today]);
 
   const rankByJob = useMemo(() => {
     const m = new Map<string, number>();
@@ -64,15 +66,14 @@ export const OperatorHome: React.FC<{
     return m;
   }, [needs, jobs]);
 
-  const todayJobs = jobs.filter((j) => /today/i.test(j.scheduledWindow) || j.status === 'PENDING' || j.status === 'ACCEPTED' || j.status === 'EN_ROUTE' || j.status === 'EXCEPTION');
+  const todayJobs = jobs.filter((j) => j.scheduledDate === today || (j.scheduledDate < today && (isOpenJob(j) || canRetry(j))));
   const pins = useMemo(() => pinsForJobs(todayJobs, (id) => rankByJob.get(id)), [todayJobs, rankByJob]); // eslint-disable-line react-hooks/exhaustive-deps
   const inField = new Set(jobs.filter((j) => j.status === 'ACCEPTED' || j.status === 'EN_ROUTE').map((j) => j.collectorName)).size;
   const doneCount = todayJobs.filter((j) => j.status === 'COMPLETED').length;
   const calm = needs.length === 0;
 
   const mark = (key: string, text: string) => setHandled((h) => [...h, { key, text }]);
-  const chosen = (key: string) => pick[key] ?? collectors.find((c) => c) ?? 'Enterprise Route #2 (Kamrul)';
-  const options = Array.from(new Set([...collectors, 'Enterprise Route #2 (Kamrul)']));
+  const chosen = (n: Need) => COLLECTORS.find((c) => c.id === (pick[n.key] ?? n.job?.collectorId)) ?? COLLECTORS[0];
 
   const focusPin = (id: string | undefined) => {
     if (!id) return;
@@ -124,8 +125,8 @@ export const OperatorHome: React.FC<{
 
           {handled.length > 0 && (
             <ul className="space-y-2" role="status" aria-live="polite">
-              {handled.slice(-3).map((h) => (
-                <li key={h.key} className="flex items-center gap-2 rounded-xl bg-[#EEF5E4] px-4 py-2.5 text-sm font-medium text-[#124B3A]">
+              {handled.slice(-3).map((h, i) => (
+                <li key={`${h.key}-${i}`} className="flex items-center gap-2 rounded-xl bg-[#EEF5E4] px-4 py-2.5 text-sm font-medium text-[#124B3A]">
                   <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> {h.text}
                 </li>
               ))}
@@ -154,20 +155,20 @@ export const OperatorHome: React.FC<{
                           <>
                             <div>
                               <h3 className="font-bold text-slate-900 flex items-center gap-2"><UserPlus className="h-4 w-4 text-slate-500" aria-hidden="true" />{t('Nobody has taken this pickup', 'এই পিকআপ কেউ নেয়নি')}</h3>
-                              <p className="text-sm text-slate-700">{short(n.job.customerAddress)} · {n.job.scheduledWindow}</p>
+                              <p className="text-sm text-slate-700">{short(n.job.customerAddress)} · {jobWhen(n.job, lang)}</p>
                               <p className="text-xs text-slate-500 font-mono">{n.job.id}</p>
                             </div>
                             <div className="flex flex-col sm:flex-row gap-2">
                               <label className="sr-only" htmlFor={`as-${n.key}`}>{t('Collector', 'সংগ্রাহক')}</label>
-                              <select id={`as-${n.key}`} value={chosen(n.key)} onChange={(e) => setPick((p) => ({ ...p, [n.key]: e.target.value }))} className={`${inputCls} sm:flex-1`}>
-                                {options.map((c) => <option key={c}>{c}</option>)}
+                              <select id={`as-${n.key}`} value={chosen(n).id} onChange={(e) => setPick((p) => ({ ...p, [n.key]: e.target.value }))} className={`${inputCls} sm:flex-1`}>
+                                {COLLECTORS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                               </select>
                               <button
                                 type="button"
                                 className="min-h-11 px-5 rounded-lg bg-[#124B3A] text-white text-sm font-bold cursor-pointer"
                                 onClick={() => {
-                                  reassignJob(n.job!.id, chosen(n.key), 'Assigned from the Needs-you list');
-                                  mark(n.key, t(`Assigned ${short(n.job!.customerAddress)} to ${chosen(n.key)}`, `${short(n.job!.customerAddress)} — ${chosen(n.key)}-কে দেওয়া হয়েছে`));
+                                  assignJob(n.job!.id, chosen(n).id, 'Assigned from the Needs-you list');
+                                  mark(n.key, t(`Assigned ${short(n.job!.customerAddress)} to ${chosen(n).name}`, `${short(n.job!.customerAddress)} — ${chosen(n).name}-কে দেওয়া হয়েছে`));
                                 }}
                               >
                                 {t('Assign', 'দিন')}
@@ -183,15 +184,15 @@ export const OperatorHome: React.FC<{
                             </div>
                             <div className="flex flex-col sm:flex-row gap-2">
                               <label className="sr-only" htmlFor={`as-${n.key}`}>{t('Send another collector', 'অন্য সংগ্রাহক পাঠান')}</label>
-                              <select id={`as-${n.key}`} value={chosen(n.key)} onChange={(e) => setPick((p) => ({ ...p, [n.key]: e.target.value }))} className={`${inputCls} sm:flex-1`}>
-                                {options.map((c) => <option key={c}>{c}</option>)}
+                              <select id={`as-${n.key}`} value={chosen(n).id} onChange={(e) => setPick((p) => ({ ...p, [n.key]: e.target.value }))} className={`${inputCls} sm:flex-1`}>
+                                {COLLECTORS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                               </select>
                               <button
                                 type="button"
                                 className="min-h-11 px-5 rounded-lg bg-[#124B3A] text-white text-sm font-bold cursor-pointer"
                                 onClick={() => {
-                                  reassignJob(n.job!.id, chosen(n.key), 'Retry after a failed pickup');
-                                  mark(n.key, t(`Sent ${chosen(n.key)} to try again`, `${chosen(n.key)}-কে আবার পাঠানো হয়েছে`));
+                                  retryJob(n.job!.id, chosen(n).id);
+                                  mark(n.key, t(`Sent ${chosen(n).name} to try again`, `${chosen(n).name}-কে আবার পাঠানো হয়েছে`));
                                 }}
                               >
                                 {t('Send again', 'আবার পাঠান')}
@@ -245,7 +246,7 @@ export const OperatorHome: React.FC<{
                             >
                               <label className="sr-only" htmlFor={`rn-${n.key}`}>{t('Reply to the customer', 'গ্রাহককে উত্তর')}</label>
                               <input id={`rn-${n.key}`} value={note[n.key] ?? ''} onChange={(e) => setNote((s) => ({ ...s, [n.key]: e.target.value }))} placeholder={t('What will you tell them?', 'তাঁকে কী জানাবেন?')} className={`${inputCls} sm:flex-1`} />
-                              <button type="submit" disabled={!(note[n.key] ?? '').trim()} className="min-h-11 px-5 rounded-lg bg-[#124B3A] text-white text-sm font-bold disabled:opacity-40 cursor-pointer">{t('Resolve', 'সমাধান')}</button>
+                              <button type="submit" disabled={!(note[n.key] ?? '').trim()} className="min-h-11 px-5 rounded-lg bg-[#124B3A] text-white text-sm font-bold disabled:opacity-40 cursor-pointer">{t('Send reply', 'উত্তর পাঠান')}</button>
                             </form>
                           </>
                         )}
@@ -273,10 +274,10 @@ export const OperatorHome: React.FC<{
                   <button type="button" onClick={() => focusPin(j.id)} className="w-full text-left flex items-center justify-between gap-3 px-4 min-h-14 py-2 cursor-pointer hover:bg-slate-50">
                     <span className="min-w-0">
                       <span className="block text-sm font-semibold text-slate-900 truncate">{short(j.customerAddress)}</span>
-                      <span className="block text-xs text-slate-500">{j.scheduledWindow} · {j.collectorName}</span>
+                      <span className="block text-xs text-slate-500">{jobWhen(j, lang)} · {j.collectorName}</span>
                     </span>
                     <span className={`shrink-0 text-xs font-bold rounded-full px-2.5 py-1 ${j.status === 'COMPLETED' ? 'bg-[#EEF5E4] text-[#124B3A]' : j.status === 'PENDING' || j.status === 'EXCEPTION' ? 'bg-[#FFF1D3] text-[#6B4A00]' : 'bg-slate-100 text-slate-700'}`}>
-                      {j.status === 'COMPLETED' ? t('Done', 'শেষ') : j.status === 'PENDING' ? t('Not taken', 'নেওয়া হয়নি') : j.status === 'EXCEPTION' ? t('Missed', 'বাদ') : t('On the way', 'পথে')}
+                      {j.status === 'COMPLETED' ? t('Done', 'শেষ') : j.status === 'PENDING' ? (j.dispatchedAt ? t('Sent, waiting', 'পাঠানো, অপেক্ষায়') : t('Not taken', 'নেওয়া হয়নি')) : j.status === 'EXCEPTION' ? (canRetry(j) ? t('Missed', 'বাদ') : t('Cancelled', 'বাতিল')) : t('On the way', 'পথে')}
                     </span>
                   </button>
                 </li>

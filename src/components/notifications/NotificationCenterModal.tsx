@@ -100,8 +100,8 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
       }
       description={
         lang === 'en'
-          ? 'Scheduled pickup alerts, preparation guidance & SMS delivery'
-          : 'বর্জ্য সংগ্রহের অ্যালার্ট, প্রস্তুতি নির্দেশিকা ও এসএমএস'
+          ? 'Pickup reminders, preparation steps and replies from Clean Lane'
+          : 'পিকআপের রিমাইন্ডার, প্রস্তুতির ধাপ ও ক্লিন লেনের উত্তর'
       }
       closeLabel={lang === 'en' ? 'Close' : 'বন্ধ করুন'}
       footer={<div className="flex items-center justify-between gap-3 text-xs">
@@ -109,8 +109,8 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
             <ShieldCheck className="w-4 h-4 text-[#12613F] shrink-0" aria-hidden="true" />
             <span>
               {lang === 'en'
-                ? 'Reminders go out the day before your pickup.'
-                : 'পিকআপের আগের দিন রিমাইন্ডার পাঠানো হয়।'}
+                ? 'Reminders appear here the day before your pickup.'
+                : 'পিকআপের আগের দিন রিমাইন্ডার এখানে দেখা যায়।'}
             </span>
           </div>
           <button
@@ -360,6 +360,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
               ) : (
                 filteredNotifications.map((notif) => {
                   const is24h = notif.type === 'COLLECTION_REMINDER_24H';
+                  const isReply = notif.type === 'SUPPORT_REPLY';
 
                   return (
                     <div
@@ -403,7 +404,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                                     : 'bg-indigo-100 text-indigo-800'
                                 }`}
                               >
-                                {notif.channel}
+                                {isReply ? (lang === 'en' ? 'Reply' : 'উত্তর') : lang === 'en' ? 'In the app' : 'অ্যাপে'}
                               </span>
                             </div>
 
@@ -411,13 +412,13 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                               {lang === 'en' ? notif.message : notif.messageBn}
                             </p>
 
-                            <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-[#53616D]">
+                            {!isReply && <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-[#53616D]">
                               <span className="font-semibold text-[#202B38]">
                                 {formatBookingDate(notif.scheduledCollectionDate, lang)} ({notif.scheduledTimeWindow})
                               </span>
                               <span>·</span>
                               <span>{notif.address.split(',')[0]}</span>
-                            </div>
+                            </div>}
                           </div>
                         </div>
 
@@ -434,7 +435,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
 
                       {/* Action Bar for this notification */}
                       <div className="pt-2 border-t border-[#EDE4D8]/60 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                        {isReply ? <span className="text-[11px] text-[#53616D]">{lang === 'en' ? 'From the Clean Lane team' : 'ক্লিন লেন দলের কাছ থেকে'}</span> : <div className="flex items-center gap-2">
                           {/* View Preparation Guidance */}
                           <button
                             type="button"
@@ -460,10 +461,10 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                           >
                             <Smartphone className="w-3.5 h-3.5" />
                             <span>
-                              {lang === 'en' ? 'Simulate SMS/Push' : 'এসএমএস প্রিভিউ'}
+                              {lang === 'en' ? 'See as SMS' : 'এসএমএস প্রিভিউ'}
                             </span>
                           </button>
-                        </div>
+                        </div>}
 
                         {!notif.read && (
                           <button
@@ -489,7 +490,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                 <div className="flex items-center gap-2">
                   <Smartphone className="w-4 h-4 text-emerald-400" />
                   <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                    Live Mobile Delivery Simulator
+                    {lang === 'en' ? 'Preview only, nothing was sent' : 'শুধু প্রিভিউ, কিছু পাঠানো হয়নি'}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -537,8 +538,8 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
                     {selectedPreviewNotif.smsPreview}
                   </div>
                   <div className="text-[10px] text-slate-400 flex items-center justify-between">
-                    <span>Delivered via Grameenphone / Robi SMS Gateway</span>
-                    <span>Status: DELIVERED (0.4s)</span>
+                    <span>{lang === 'en' ? 'This is how the text would look.' : 'বার্তাটি এমন দেখাবে।'}</span>
+                    <span>{lang === 'en' ? 'Not sent (demo)' : 'পাঠানো হয়নি (ডেমো)'}</span>
                   </div>
                 </div>
               )}
