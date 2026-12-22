@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { localDay, rebaseSeed, daysBetween } from '../utils/seedTime';
 
 /**
  * Bump STORAGE_VERSION whenever the shape of persisted data changes; older
@@ -6,16 +7,31 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
  */
 // v2: custody records gained real hash-chain seals.
 // v3: seed gained full custody journeys for the demo lots.
-export const STORAGE_VERSION = 3;
+// v4: pickup records live in one `lane` slice, saved with the day they belong to.
+export const STORAGE_VERSION = 4;
 export const STORAGE_PREFIX = `cleanlane:v${STORAGE_VERSION}:`;
 
-const read = <T,>(key: string, fallback: T): T => {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + key);
-    return raw === null ? fallback : (JSON.parse(raw) as T);
-  } catch {
-    return fallback;
-  }
+/** The day this page was loaded. All demo dates in memory are relative to it. */
+const SESSION_DAY = localDay();
+
+interface Saved<T> {
+  day: string;
+  value: T;
+}
+
+export const pack = <T,>(value: T, day: string = SESSION_DAY): string => JSON.stringify({ day, value } satisfies Saved<T>);
+
+/**
+ * Reads a snapshot. The demo's story is always "today", so a snapshot saved on
+ * an earlier day has its dates moved forward: a pickup booked for today during
+ * last night's rehearsal is still today's pickup this morning.
+ */
+export const unpack = <T,>(raw: string, today: string = SESSION_DAY, afterShift?: (value: T) => T): T => {
+  const saved = JSON.parse(raw) as Saved<T>;
+  const days = daysBetween(saved.day, today);
+  if (!days) return saved.value;
+  const shifted = rebaseSeed(saved.value, days);
+  return afterShift ? afterShift(shifted) : shifted;
 };
 
 /**
@@ -23,10 +39,21 @@ const read = <T,>(key: string, fallback: T): T => {
  * unavailable (private mode, quota, sandboxed iframes) — in that case it quietly
  * degrades to in-memory state.
  */
-export function usePersistentState<T>(key: string, initial: T | (() => T)): [T, Dispatch<SetStateAction<T>>] {
-  const [state, setState] = useState<T>(() =>
-    read(key, typeof initial === 'function' ? (initial as () => T)() : initial)
-  );
+export function usePersistentState<T>(
+  key: string,
+  initial: T | (() => T),
+  /** Runs after saved dates were moved, e.g. to re-seal records whose hash covers a date. */
+  afterShift?: (value: T) => T
+): [T, Dispatch<SetStateAction<T>>] {
+  const [state, setState] = useState<T>(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_PREFIX + key);
+      if (raw !== null) return unpack(raw, SESSION_DAY, afterShift);
+    } catch {
+      /* unreadable or blocked: start from the default */
+    }
+    return typeof initial === 'function' ? (initial as () => T)() : initial;
+  });
   const isFirst = useRef(true);
 
   useEffect(() => {
@@ -35,7 +62,7 @@ export function usePersistentState<T>(key: string, initial: T | (() => T)): [T, 
       return;
     }
     try {
-      window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(state));
+      window.localStorage.setItem(STORAGE_PREFIX + key, pack(state));
     } catch {
       /* storage full or blocked — keep working in memory */
     }

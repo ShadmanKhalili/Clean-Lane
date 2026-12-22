@@ -16,6 +16,7 @@ import {
   VolumeX,
   XCircle
 } from 'lucide-react';
+import { IllustrativeTag } from '../common/IllustrativeTag';
 import { useApp } from '../../context/AppContext';
 import { AppNotification, Booking, DropOffPoint, RewardItem } from '../../types';
 import { RATES, pointsToTaka } from '../../domain/rules';
@@ -321,7 +322,8 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({ initialTab = 'home', o
               <EnvironmentalImpactWidget />
               {activeCampaigns[0] && (
                 <p className="rounded-2xl bg-[#FFF4DC] px-4 py-3 text-xs font-semibold text-[#7A4D00]">
-                  {en ? `${activeCampaigns[0].title}, sponsored by ${activeCampaigns[0].sponsorName}.` : `${activeCampaigns[0].title}, স্পনসর: ${activeCampaigns[0].sponsorName}।`}
+                  {en ? `${activeCampaigns[0].title}, sponsored by ${activeCampaigns[0].sponsorName}.` : `${activeCampaigns[0].title}, স্পনসর: ${activeCampaigns[0].sponsorName}।`}{' '}
+                  <IllustrativeTag lang={lang} className="!bg-white" />
                 </p>
               )}
             </div>
@@ -433,6 +435,7 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({ initialTab = 'home', o
                       <div className="space-y-1.5">
                         <p className="font-display text-2xl font-extrabold leading-none">{taka(item.cashEquivalentBdt, lang)}</p>
                         <h3 className="text-sm font-bold leading-snug">{en ? item.title : item.titleBn}</h3>
+                        <IllustrativeTag lang={lang} />
                         <p className="text-xs font-medium leading-relaxed text-[#124B3A]/65">{en ? item.description : item.descriptionBn || item.description}</p>
                         <p className="text-[11px] font-medium text-[#124B3A]/50">
                           {en ? `Valid ${item.validityDays} days · ${item.funder}` : `${item.validityDays} দিন বৈধ · ${item.funder}`}
@@ -463,6 +466,7 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({ initialTab = 'home', o
                       ? `Sponsored by ${c.sponsorName}. Supports ${materialLabel(c.targetMaterial, 'en').toLowerCase()} until ${formatDateOnly(c.endDate, 'en')}.`
                       : `স্পনসর: ${c.sponsorName}। ${formatDateOnly(c.endDate, 'bn')} পর্যন্ত ${materialLabel(c.targetMaterial, 'bn')} সংগ্রহে সহায়তা।`}
                   </p>
+                  <IllustrativeTag lang={lang} className="mt-1.5 !bg-white" />
                 </div>
               ))}
 
@@ -575,7 +579,7 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({ initialTab = 'home', o
                       return (
                         <li key={r.id} className={`${CARD} space-y-2 p-4 text-sm`}>
                           <div className="flex items-start justify-between gap-2">
-                            <span className="font-bold">{r.rewardTitle}</span>
+                            <span className="space-y-1"><span className="block font-bold">{r.rewardTitle}</span><IllustrativeTag lang={lang} /></span>
                             <span className="shrink-0 text-xs font-semibold text-[#124B3A]/60">-{r.pointsDeducted}</span>
                           </div>
                           <div className="flex items-center justify-between gap-2">
@@ -673,6 +677,7 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({ initialTab = 'home', o
               <strong className="block font-display text-2xl">{taka(redeem.reward.cashEquivalentBdt, lang)}</strong>
               <span className="block font-bold">{en ? redeem.reward.title : redeem.reward.titleBn}</span>
               <span className="block text-xs text-[#124B3A]/65">{en ? redeem.reward.description : redeem.reward.descriptionBn || redeem.reward.description}</span>
+              <IllustrativeTag lang={lang} className="mt-1.5" />
             </div>
             {redeem.phase === 'confirm' && (
               <dl className="space-y-1.5">

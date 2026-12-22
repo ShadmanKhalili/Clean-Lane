@@ -14,10 +14,15 @@ export const SEED_ANCHOR_DATE = '2026-10-06';
 const DAY_MS = 86_400_000;
 const DATE_PATTERN = /\b(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z?)?\b/g;
 
-const startOfUtcDay = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+/** Local calendar day as YYYY-MM-DD (toISOString would give yesterday before 6 am in Dhaka). */
+export const localDay = (d: Date = new Date()): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export const seedDayOffset = (now: Date = new Date()): number =>
-  Math.round((startOfUtcDay(now) - Date.parse(`${SEED_ANCHOR_DATE}T00:00:00Z`)) / DAY_MS);
+/** Whole days from one YYYY-MM-DD to another; 0 if either is unreadable. */
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS) || 0;
+
+export const seedDayOffset = (now: Date = new Date()): number => daysBetween(SEED_ANCHOR_DATE, localDay(now));
 
 const shiftDatesInString = (value: string, offsetDays: number): string =>
   value.replace(DATE_PATTERN, (match, y, m, d, time?: string) => {

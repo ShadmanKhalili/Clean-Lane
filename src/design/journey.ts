@@ -18,6 +18,14 @@ export interface JourneyStop {
   at?: string;
 }
 
+/** Wording while a stop is still in progress: "Recycled" may only be said once it is true. */
+const IN_PROGRESS: Partial<Record<JourneyStop['id'], { en: string; bn: string }>> = {
+  picked_up: { en: 'Waiting for pickup', bn: 'সংগ্রহের অপেক্ষায়' },
+  weighed: { en: 'On its way to the hub scale', bn: 'হাবের স্কেলের পথে' },
+  sorted: { en: 'Being sorted at the hub', bn: 'হাবে বাছাই চলছে' },
+  recycled: { en: 'With the recycler', bn: 'রিসাইক্লারের কাছে' }
+};
+
 const STOPS: Omit<JourneyStop, 'state' | 'at'>[] = [
   { id: 'booked', en: 'Booked', bn: 'বুক হয়েছে', tag: 'E0' },
   { id: 'picked_up', en: 'Picked up', bn: 'সংগ্রহ হয়েছে', tag: 'E1' },
@@ -79,15 +87,17 @@ export const customerJourney = (b: Booking, lots: MaterialLot[] = [], events: Cu
   const stops = STOPS.map((s, i): JourneyStop => {
     const state: StopState = i < idx ? 'done' : i === idx && outcome === 'active' ? 'current' : i === idx && outcome === 'under_review' ? 'current' : 'todo';
     const at = s.id === 'booked' ? b.createdAt : s.id === 'made_new' ? undefined : atFor(s.tag);
-    return { ...s, state, at: state === 'todo' ? undefined : at };
+    return { ...s, ...(state === 'current' ? IN_PROGRESS[s.id] : undefined), state, at: state === 'done' ? at : undefined };
   });
 
   const current = stops.find((s) => s.state === 'current');
-  if (current?.id === 'picked_up' && (b.status === 'COLLECTOR_ASSIGNED' || b.status === 'EN_ROUTE')) {
+  if (current?.id === 'picked_up' && b.status === 'EN_ROUTE') {
     current.hintEn = 'Your collector is on the way';
     current.hintBn = 'আপনার সংগ্রাহক আসছেন';
   }
   if (current?.id === 'weighed' && outcome === 'under_review') {
+    current.en = 'Checking the weight';
+    current.bn = 'ওজন যাচাই চলছে';
     current.hintEn = 'Door and hub weights differ — a person is checking';
     current.hintBn = 'দরজা ও হাবের ওজনে পার্থক্য — একজন যাচাই করছেন';
   }

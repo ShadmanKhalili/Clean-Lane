@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ExternalLink, Pause, Play, RotateCcw, SkipForward, ShieldCheck, ShieldAlert } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { verifyLot } from '../../domain/custodyChain';
+import { publicCustodyView } from '../../domain/privacy';
 import { verifyLotUrl } from '../../live/routes';
 import { MaterialGlyph, MATERIALS } from '../../design/materials';
 import { Term } from '../../design/Glossary';
@@ -17,11 +18,12 @@ const STEP_LABEL: Record<string, [string, string]> = {
 const STEP_MS = 1500;
 const labelFor = (events: CustodyEvent[], i: number): [string, string] => {
   const lvl = events[i].evidenceLevelResult;
+  if (lvl === 'E2' && events.slice(0, i).some((e) => e.evidenceLevelResult === 'E2')) return ['Sorted into clean streams', 'আলাদা ধরনে বাছাই'];
   if (lvl === 'E3' && events.slice(0, i).some((e) => e.evidenceLevelResult === 'E3')) return ['Arrived at the recycler', 'রিসাইক্লারের কাছে পৌঁছেছে'];
   return STEP_LABEL[lvl] ?? ['Handed on', 'হস্তান্তর'];
 };
 const clock = (iso: string, lang: 'en' | 'bn') =>
-  new Date(iso).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  new Date(iso).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' });
 
 /** Steps through the real custody records of one recycled lot. */
 export const FollowOneBottle: React.FC<{ preferMaterial?: string }> = ({ preferMaterial }) => {
@@ -36,7 +38,12 @@ export const FollowOneBottle: React.FC<{ preferMaterial?: string }> = ({ preferM
   }, [lots, custodyEvents, preferMaterial]);
 
   const verification = useMemo(() => (lot ? verifyLot(lot.id, custodyEvents, lots) : null), [lot, custodyEvents, lots]);
-  const events: CustodyEvent[] = verification?.events ?? [];
+  // A sorted lot's story starts with the lot it was sorted from.
+  const events: CustodyEvent[] = useMemo(() => {
+    if (!lot || !verification) return [];
+    const parent = lot.parentLotId ? verifyLot(lot.parentLotId, custodyEvents, lots).events : [];
+    return [...parent, ...verification.events];
+  }, [lot, verification, custodyEvents, lots]);
 
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -67,7 +74,8 @@ export const FollowOneBottle: React.FC<{ preferMaterial?: string }> = ({ preferM
 
   const m = MATERIALS[lot.material];
   const ev = events[step];
-  const ok = !!verification?.ok;
+  const view = publicCustodyView(ev);
+  const ok = !!verification?.ok && (!lot.parentLotId || verifyLot(lot.parentLotId, custodyEvents, lots).ok);
   const reached = ok && step === last;
   const isBottle = lot.material === 'PET_BOTTLES';
   const title = isBottle ? t('Follow one bottle', 'একটি বোতলের যাত্রা') : t(`Follow one load of ${m.en.toLowerCase()}`, `${m.bn} — একটি লটের যাত্রা`);
@@ -121,12 +129,12 @@ export const FollowOneBottle: React.FC<{ preferMaterial?: string }> = ({ preferM
           </div>
           <h3 className="font-display text-2xl font-bold leading-tight">{t(stepEn, stepBn)}</h3>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-base">
-            <span className="font-semibold">{ev.sender}</span>
+            <span className="font-semibold">{view.sender}</span>
             <ArrowRight className="h-4 w-4 text-[#CBEA70] shrink-0" aria-label={t('hands to', 'হস্তান্তর করেন')} />
-            <span className="font-semibold">{ev.receiver}</span>
+            <span className="font-semibold">{view.receiver}</span>
           </div>
           <dl className="grid grid-cols-2 gap-4 text-sm">
-            <div><dt className="text-white/50 text-xs">{t('Where', 'কোথায়')}</dt><dd>{ev.location}</dd></div>
+            <div><dt className="text-white/50 text-xs">{t('Where', 'কোথায়')}</dt><dd>{view.location}</dd></div>
             <div><dt className="text-white/50 text-xs">{t('When', 'কখন')}</dt><dd>{clock(ev.timestamp, lang)}</dd></div>
             <div><dt className="text-white/50 text-xs">{t('Checked by', 'যাচাই করেছেন')}</dt><dd>{ev.verifiedBy.split('(')[0]}</dd></div>
             <div><dt className="text-white/50 text-xs">{t('How it was measured', 'কীভাবে মাপা হয়েছে')}</dt><dd>{ev.measurementMethod.split('(')[0]}</dd></div>

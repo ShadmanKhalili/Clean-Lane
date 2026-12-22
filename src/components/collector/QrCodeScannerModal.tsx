@@ -11,6 +11,7 @@ import {
   Search
 } from 'lucide-react';
 import { MaterialLot, PickupJob } from '../../types';
+import { canHandOverToHub } from '../../domain/lots';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
 
@@ -29,7 +30,8 @@ export const QrCodeScannerModal: React.FC<QrCodeScannerModalProps> = ({
   title = 'Scan Lot QR Tag',
   mode = 'lot'
 }) => {
-  const { lots, jobs, lang, showToast } = useApp();
+  const { lots, jobs, currentCollector, lang, showToast } = useApp();
+  const samples = lots.filter((l) => canHandOverToHub(l) && l.primaryCollector === currentCollector.name).slice(0, 4);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -413,13 +415,13 @@ export const QrCodeScannerModal: React.FC<QrCodeScannerModalProps> = ({
             </div>
           ) : (
             <>
-              {/* Quick Preset Test Simulator for Field Testing */}
-              <div className="space-y-2">
+              {/* Demo: pick a lot instead of pointing the camera at a tag */}
+              <div className={samples.length ? 'space-y-2' : 'hidden'}>
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                  {lang === 'en' ? 'Quick Test Barcodes / Active Vehicle Lots' : 'সক্রিয় লট কিউআর কোডসমূহ'}
+                  {lang === 'en' ? 'Demo: pick a lot you are carrying' : 'ডেমো: আপনার সাথে থাকা লট বাছুন'}
                 </span>
                 <div className="grid grid-cols-2 gap-2">
-                  {lots.slice(0, 4).map((lot) => (
+                  {samples.map((lot) => (
                     <button
                       key={lot.id}
                       type="button"

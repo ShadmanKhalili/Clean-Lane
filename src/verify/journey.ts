@@ -1,6 +1,7 @@
 import type { CustodyEvent, MaterialCategory, MaterialLot, ProcessingDisposition, SortingTransformation } from '../types';
 import { GENESIS_HASH } from '../domain/hashChain';
 import { lotEventsInOrder, verifyLot } from '../domain/custodyChain';
+import { publicCustodyView } from '../domain/privacy';
 import { AREAS, HUB_POINT, MILL_POINT, STAGE_INFO, verifyLiveChain, type LiveBooking } from '../live/model';
 
 /**
@@ -119,18 +120,13 @@ const TITLE_BY_EVIDENCE: Record<string, Bi> = {
   E0: { en: 'Pickup booked', bn: 'পিকআপ বুক হয়েছে' },
   E1: { en: 'Weighed at your door', bn: 'আপনার দরজায় ওজন করা হয়েছে' },
   E2: { en: 'Confirmed on certified hub scale', bn: 'সার্টিফায়েড হাব স্কেলে নিশ্চিত' },
-  E3: { en: 'Received by the recycler', bn: 'রিসাইক্লার গ্রহণ করেছে' },
+  E3: { en: 'Sent to the recycler', bn: 'রিসাইক্লারে পাঠানো হয়েছে' },
   E4: { en: 'Recycled', bn: 'রিসাইকেল সম্পন্ন' },
   E5: { en: 'Independently audited', bn: 'স্বাধীনভাবে নিরীক্ষিত' }
 };
+const SORTED_TITLE: Bi = { en: 'Baled after sorting', bn: 'বাছাইয়ের পর বেল করা হয়েছে' };
+const ARRIVED_TITLE: Bi = { en: 'Received by the recycler', bn: 'রিসাইক্লার গ্রহণ করেছে' };
 const titleFor = (level: string): Bi => TITLE_BY_EVIDENCE[level] ?? { en: 'Custody handover', bn: 'হস্তান্তর' };
-
-/** Households are named in the records; the public page shows the role only. */
-const publicParty = (s: string) => (/\(household\)/i.test(s) ? 'Household' : s);
-
-/** Doorstep records carry a street address; the public page keeps only the neighbourhood. */
-const publicPlace = (place: string, level: string) =>
-  level === 'E0' || level === 'E1' ? (place.split(',').pop() ?? place).trim() : place;
 
 const hashOf = (ev: CustodyEvent) => (ev.signatureOrHash?.startsWith('sha256:') ? ev.signatureOrHash.slice(7) : ev.signatureOrHash);
 
@@ -163,17 +159,21 @@ export const buildLotJourney = ({ lotId, lots, events, sortings, dispositions }:
 
   const stops: Stop[] = [];
   let recordIndex = 0;
+  let prevRecord: CustodyEvent | undefined;
+  let firstE3: CustodyEvent | undefined;
   for (const id of lineage) {
     const ordered = lotEventsInOrder(id, events);
     ordered.forEach((ev, i) => {
+      const view = publicCustodyView(ev);
+      if (ev.evidenceLevelResult === 'E3') firstE3 ??= ev;
       const prevIsGenesis = (ev.prevHash ?? '') === GENESIS_HASH;
       stops.push({
         key: ev.id,
         kind: 'record',
         at: ev.timestamp,
-        title: titleFor(ev.evidenceLevelResult),
-        who: `${publicParty(ev.sender)} → ${publicParty(ev.receiver)}`,
-        where: publicPlace(ev.location, ev.evidenceLevelResult),
+        title: ev.evidenceLevelResult === 'E2' && prevRecord?.evidenceLevelResult === 'E2' ? SORTED_TITLE : ev.evidenceLevelResult === 'E3' && ev !== firstE3 ? ARRIVED_TITLE : titleFor(ev.evidenceLevelResult),
+        who: `${view.sender} → ${view.receiver}`,
+        where: view.location,
         kg: ev.quantityKg,
         evidence: ev.evidenceLevelResult,
         hash: hashOf(ev),
@@ -183,6 +183,7 @@ export const buildLotJourney = ({ lotId, lots, events, sortings, dispositions }:
         lotId: id,
         inherited: id !== lotId
       });
+      prevRecord = ev;
     });
   }
   const recordCount = recordIndex;

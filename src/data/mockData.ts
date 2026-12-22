@@ -67,8 +67,6 @@ export const MATERIAL_TAXONOMY: Record<string, MaterialCategoryInfo> = {
     prepInstructions: 'Rinse thoroughly, flatten/crush to save space, remove liquid contents. Caps and labels can remain attached.',
     prepInstructionsBn: 'ভালোভাবে ধুয়ে শুকিয়ে নিন, চাপ দিয়ে সংকুচিত করুন। ক্যাপ এবং লেবেল সাথে রাখা যাবে।',
     cleanLaneAccepted: true,
-    unitValueBdtPerKg: 32,
-    rewardPointsPerKg: 50,
     excludedContaminants: ['Motor oil bottles', 'Unrinsed milk jars', 'Pesticide containers', 'Wet kitchen waste']
   },
   HDPE_RIGID: {
@@ -79,8 +77,6 @@ export const MATERIAL_TAXONOMY: Record<string, MaterialCategoryInfo> = {
     prepInstructions: 'Empty completely, brief water rinse, pump dispensers should be separated if contain metal springs.',
     prepInstructionsBn: 'সম্পূর্ণ খালি করুন, ধুয়ে নিন। মেটাল স্প্রিংযুক্ত পাম্প ডিসপেন্সার আলাদা রাখুন।',
     cleanLaneAccepted: true,
-    unitValueBdtPerKg: 28,
-    rewardPointsPerKg: 40,
     excludedContaminants: ['Paint buckets with dried paint', 'Chemical agro containers', 'Silicone tubes']
   },
   CARDBOARD_OCC: {
@@ -91,8 +87,6 @@ export const MATERIAL_TAXONOMY: Record<string, MaterialCategoryInfo> = {
     prepInstructions: 'Flatten completely, remove heavy packing tape, must be dry and free of food or oil stains.',
     prepInstructionsBn: 'সম্পূর্ণ চ্যাপ্টা করুন, অতিরিক্ত টেপ সরিয়ে নিন। তেল বা খাবারের দাগমুক্ত ও শুকনো হতে হবে।',
     cleanLaneAccepted: true,
-    unitValueBdtPerKg: 18,
-    rewardPointsPerKg: 25,
     excludedContaminants: ['Greasy pizza boxes', 'Wax-coated produce boxes', 'Water-logged soggy cardboard']
   },
   ALUMINUM_CANS: {
@@ -103,8 +97,6 @@ export const MATERIAL_TAXONOMY: Record<string, MaterialCategoryInfo> = {
     prepInstructions: 'Empty residue, rinse lightly, crush flat if possible.',
     prepInstructionsBn: 'খালি করে ধুয়ে নিন, সম্ভব হলে চাপ দিয়ে ছোট করুন।',
     cleanLaneAccepted: true,
-    unitValueBdtPerKg: 110,
-    rewardPointsPerKg: 100,
     excludedContaminants: ['Aerosol spray cans (pressurized)', 'Steel food cans with food residue', 'Foil wrappers']
   },
   LDPE_FILM: {
@@ -115,8 +107,6 @@ export const MATERIAL_TAXONOMY: Record<string, MaterialCategoryInfo> = {
     prepInstructions: 'Must be completely clean and dry. Shake out all dust or crumbs.',
     prepInstructionsBn: 'সম্পূর্ণ পরিষ্কার ও শুকনো হতে হবে। ধুলাবালি বা খাদ্যকণা মুক্ত রাখুন।',
     cleanLaneAccepted: true,
-    unitValueBdtPerKg: 15,
-    rewardPointsPerKg: 20,
     excludedContaminants: ['Multilayer foil sachets', 'Degraded fragile microplastics', 'Wet kitchen garbage bags']
   },
   TETRAPAK_BEVERAGE: {
@@ -127,8 +117,6 @@ export const MATERIAL_TAXONOMY: Record<string, MaterialCategoryInfo> = {
     prepInstructions: 'Open corners, rinse inside, flatten completely.',
     prepInstructionsBn: 'কোণা খুলে ভেতরের তরল ধুয়ে পরিষ্কার করে চ্যাপ্টা করুন।',
     cleanLaneAccepted: true,
-    unitValueBdtPerKg: 12,
-    rewardPointsPerKg: 25,
     excludedContaminants: ['Straws inside containers', 'Mildewed milk cartons']
   }
 };
@@ -154,12 +142,12 @@ export const INITIAL_BOOKINGS: Booking[] = [
     status: 'COLLECTOR_ASSIGNED',
     evidenceLevel: 'E0',
     collectorId: 'COL-TARIQ-01',
-    collectorName: 'Tariq Hossain (Vehicle #DH-14)',
+    collectorName: 'Tariq Hossain',
     notes: 'Cleaned bottles from home consumption + flat delivery boxes.',
     createdAt: '2026-10-05T14:30:00Z',
     updatedAt: '2026-10-05T18:00:00Z',
     serviceFeeBdt: 0,
-    earnedPoints: 175,
+    earnedPoints: 608,
     pointsStatus: 'potential'
   },
   {
@@ -174,10 +162,7 @@ export const INITIAL_BOOKINGS: Booking[] = [
     scheduledTimeWindow: '10:00 AM - 12:00 PM',
     isRecurring: false,
     serviceType: 'DOORSTEP_RECOVERY',
-    materials: [
-      { category: 'PET_BOTTLES', approximateBandKg: '2-5 kg' },
-      { category: 'HDPE_RIGID', approximateBandKg: '2-5 kg' }
-    ],
+    materials: [{ category: 'PET_BOTTLES', approximateBandKg: '5-15 kg' }],
     status: 'ENTERED_RECOVERY_CHAIN',
     evidenceLevel: 'E3',
     collectorId: 'COL-TARIQ-01',
@@ -185,8 +170,8 @@ export const INITIAL_BOOKINGS: Booking[] = [
     fieldWeightKg: 8.4,
     confirmedWeightKg: 8.2,
     serviceFeeBdt: 0,
-    materialPayoutBdt: 245,
-    earnedPoints: 370,
+    materialPayoutBdt: 246,
+    earnedPoints: 369,
     pointsStatus: 'available',
     createdAt: '2026-09-27T10:00:00Z',
     updatedAt: '2026-09-29T16:20:00Z'
@@ -205,10 +190,7 @@ export const INITIAL_BOOKINGS: Booking[] = [
     isRecurring: true,
     recurringFrequency: 'weekly',
     serviceType: 'DOORSTEP_RECOVERY',
-    materials: [
-      { category: 'CARDBOARD_OCC', approximateBandKg: '20-50 kg' },
-      { category: 'PET_BOTTLES', approximateBandKg: '10-20 kg' }
-    ],
+    materials: [{ category: 'CARDBOARD_OCC', approximateBandKg: '20-50 kg' }],
     status: 'PROCESSED',
     evidenceLevel: 'E4',
     collectorId: 'COL-TARIQ-01',
@@ -216,8 +198,8 @@ export const INITIAL_BOOKINGS: Booking[] = [
     fieldWeightKg: 46.5,
     confirmedWeightKg: 45.8,
     serviceFeeBdt: 200,
-    materialPayoutBdt: 1120,
-    earnedPoints: 1250,
+    materialPayoutBdt: 1374,
+    earnedPoints: 2061,
     pointsStatus: 'available',
     createdAt: '2026-09-20T09:00:00Z',
     updatedAt: '2026-09-25T11:45:00Z'
@@ -244,7 +226,7 @@ export const INITIAL_BOOKINGS: Booking[] = [
     status: 'REQUESTED',
     evidenceLevel: 'E0',
     serviceFeeBdt: 150,
-    earnedPoints: 850,
+    earnedPoints: 2183,
     pointsStatus: 'potential',
     createdAt: '2026-10-05T19:00:00Z',
     updatedAt: '2026-10-05T19:00:00Z'
@@ -269,8 +251,8 @@ export const INITIAL_BOOKINGS: Booking[] = [
     fieldWeightKg: 14.8,
     confirmedWeightKg: 14.1,
     serviceFeeBdt: 0,
-    materialPayoutBdt: 451,
-    earnedPoints: 705,
+    materialPayoutBdt: 423,
+    earnedPoints: 635,
     pointsStatus: 'available',
     discrepancyFlag: false,
     notes: 'Field weight 14.8 kg, hub scale measured 14.1 kg (-4.7% moisture loss / minor residual moisture). Accepted.',
@@ -288,7 +270,8 @@ export const INITIAL_JOBS: PickupJob[] = [
     customerAddress: 'House 14, Road 52, Gulshan-2, Dhaka',
     customerPhone: '+880 1712 345678',
     accessNotes: 'Building security buzz 3rd floor. Blue clean-lane sack near elevator.',
-    scheduledWindow: '09:00 AM - 11:30 AM (Today)',
+    scheduledDate: '2026-10-06',
+    scheduledWindow: '09:00 AM - 11:30 AM',
     expectedMaterials: ['PET_BOTTLES', 'CARDBOARD_OCC'],
     status: 'ACCEPTED'
   },
@@ -300,7 +283,8 @@ export const INITIAL_JOBS: PickupJob[] = [
     customerAddress: 'Road 60, Gulshan-2, Dhaka (Artisan Roastery & Café)',
     customerPhone: '+880 1911 223344',
     accessNotes: 'Rear loading dock. Store lead Farhan.',
-    scheduledWindow: '02:00 PM - 04:00 PM (Today)',
+    scheduledDate: '2026-10-06',
+    scheduledWindow: '02:00 PM - 04:00 PM',
     expectedMaterials: ['CARDBOARD_OCC', 'HDPE_RIGID', 'ALUMINUM_CANS'],
     status: 'PENDING'
   },
@@ -312,7 +296,8 @@ export const INITIAL_JOBS: PickupJob[] = [
     customerAddress: 'House 22, Road 48, Gulshan-2, Dhaka',
     customerPhone: '+880 1678 112233',
     accessNotes: 'Gate passcode provided in app.',
-    scheduledWindow: '11:00 AM - 01:00 PM (Oct 03)',
+    scheduledDate: '2026-10-03',
+    scheduledWindow: '11:00 AM - 01:00 PM',
     expectedMaterials: ['PET_BOTTLES'],
     status: 'COMPLETED',
     fieldReport: {
@@ -321,7 +306,7 @@ export const INITIAL_JOBS: PickupJob[] = [
       totalWeightKg: 14.8,
       weightMethod: 'field_scale',
       customerAckCode: 'ACK-8942',
-      batchLotId: 'LOT-2026-095-PET',
+      lotIds: ['LOT-2026-095-PET'],
       photoEvidenceRecorded: true,
       syncStatus: 'synced'
     }
@@ -342,6 +327,7 @@ export const INITIAL_MATERIAL_LOTS: MaterialLot[] = [
     evidenceLevel: 'E2',
     discrepancyPercentage: -4.7,
     discrepancyResolved: true,
+    sortingLossResidueKg: 0.5,
     childLotIds: ['LOT-SORT-095-A', 'LOT-SORT-095-B'],
     createdAt: '2026-10-03T12:20:00Z',
     updatedAt: '2026-10-04T10:15:00Z'
@@ -357,7 +343,7 @@ export const INITIAL_MATERIAL_LOTS: MaterialLot[] = [
     currentCustodian: 'PROCESSOR_FACILITY',
     location: 'Bengal Polymers & Flake Mill, Savar',
     evidenceLevel: 'E3',
-    discrepancyPercentage: -2.3,
+    discrepancyPercentage: -2.4,
     discrepancyResolved: true,
     createdAt: '2026-09-28T11:45:00Z',
     updatedAt: '2026-09-29T16:20:00Z'
@@ -375,13 +361,30 @@ export const INITIAL_MATERIAL_LOTS: MaterialLot[] = [
     evidenceLevel: 'E4',
     discrepancyPercentage: -1.5,
     discrepancyResolved: true,
-    sortingLossResidueKg: 1.2,
     createdAt: '2026-09-22T10:15:00Z',
     updatedAt: '2026-09-25T11:45:00Z'
+  },
+  // September PET collected before lots were tracked one by one in the app. It stands
+  // for 78 paper-recorded lots, so it has totals but no individual custody records.
+  {
+    id: 'LOT-BATCH-2026-09-PET',
+    material: 'PET_BOTTLES',
+    primaryCollector: 'Several collectors (batch)',
+    initialFieldWeightKg: 1412.6,
+    verifiedHubWeightKg: 1385,
+    currentCustodian: 'FINISHED_RECOVERED',
+    location: 'Bengal Polymers & Flake Mill (Batch Complete)',
+    evidenceLevel: 'E4',
+    discrepancyPercentage: -2,
+    discrepancyResolved: true,
+    createdAt: '2026-09-26T09:00:00Z',
+    updatedAt: '2026-09-30T16:00:00Z'
   },
   // Sorting outputs of LOT-2026-095-PET (see SORT-TR-2026-095), baled and awaiting dispatch.
   {
     id: 'LOT-SORT-095-A',
+    sourceBookingId: 'CL-BK-2026-095',
+    sourceJobId: 'JOB-2026-095',
     material: 'PET_BOTTLES',
     primaryCollector: 'Tariq Hossain',
     initialFieldWeightKg: 12.4,
@@ -395,6 +398,8 @@ export const INITIAL_MATERIAL_LOTS: MaterialLot[] = [
   },
   {
     id: 'LOT-SORT-095-B',
+    sourceBookingId: 'CL-BK-2026-095',
+    sourceJobId: 'JOB-2026-095',
     material: 'PET_BOTTLES',
     primaryCollector: 'Tariq Hossain',
     initialFieldWeightKg: 1.2,
@@ -409,6 +414,47 @@ export const INITIAL_MATERIAL_LOTS: MaterialLot[] = [
 ];
 
 export const INITIAL_CUSTODY_EVENTS: CustodyEvent[] = [
+  // First two steps of Nasreen's bottles (LOT-2026-098-PET).
+  {
+    id: 'CUST-EV-98-1',
+    lotId: 'LOT-2026-098-PET',
+    timestamp: '2026-09-28T11:45:00Z',
+    sender: 'Nasreen Akhter (Household)',
+    receiver: 'Tariq Hossain (Authorized Collector)',
+    location: 'House 14, Road 52, Gulshan-2',
+    quantityKg: 8.4,
+    measurementMethod: 'Certified Portable Hanging Scale (Model HS-50)',
+    evidenceLevelResult: 'E1',
+    verifiedBy: 'Tariq Hossain (Verified ID #TH-882)',
+    signatureOrHash: ''
+  },
+  {
+    id: 'CUST-EV-98-2',
+    lotId: 'LOT-2026-098-PET',
+    timestamp: '2026-09-28T16:10:00Z',
+    sender: 'Tariq Hossain (Collector)',
+    receiver: 'Rahmat Ali (Gulshan Hub #3 Weighmaster)',
+    location: 'Gulshan Aggregation Hub #3 (Scale #GW-01)',
+    quantityKg: 8.2,
+    measurementMethod: 'Certified Platform Floor Scale (OIML R76 Class III)',
+    evidenceLevelResult: 'E2',
+    verifiedBy: 'Rahmat Ali (Weighmaster)',
+    signatureOrHash: ''
+  },
+  // Sorting output B, baled at the hub after SORT-TR-2026-095.
+  {
+    id: 'CUST-EV-95B-1',
+    lotId: 'LOT-SORT-095-B',
+    timestamp: '2026-10-04T11:05:00Z',
+    sender: 'Gulshan Hub #3 Sorting Line',
+    receiver: 'Gulshan Hub #3 Bale Store',
+    location: 'Gulshan Aggregation Hub #3 (Bale Store)',
+    quantityKg: 1.2,
+    measurementMethod: 'Certified Platform Floor Scale (OIML R76 Class III)',
+    evidenceLevelResult: 'E2',
+    verifiedBy: 'Rahmat Ali (Senior Sorter)',
+    signatureOrHash: ''
+  },
   // Full journey of the Green View Heights cardboard lot (sealed by sealAll at load).
   {
     id: 'CUST-EV-92-1',
@@ -493,14 +539,14 @@ export const INITIAL_CUSTODY_EVENTS: CustodyEvent[] = [
     id: 'CUST-EV-95-1',
     lotId: 'LOT-2026-095-PET',
     timestamp: '2026-10-03T12:20:00Z',
-    sender: 'Nasreen Akhter (Household)',
+    sender: 'Sultan Mahmud (Household)',
     receiver: 'Tariq Hossain (Authorized Collector)',
     location: 'House 22, Road 48, Gulshan-2',
     quantityKg: 14.8,
     measurementMethod: 'Certified Portable Hanging Scale (Model HS-50)',
     evidenceLevelResult: 'E1',
     verifiedBy: 'Tariq Hossain (Verified ID #TH-882)',
-    signatureOrHash: 'sha256:7f3a9d20c19e48'
+    signatureOrHash: ''
   },
   {
     id: 'CUST-EV-95-2',
@@ -513,7 +559,7 @@ export const INITIAL_CUSTODY_EVENTS: CustodyEvent[] = [
     measurementMethod: 'Certified Platform Floor Scale (Calibration Valid 2026-12)',
     evidenceLevelResult: 'E2',
     verifiedBy: 'Rahmat Ali (Weighmaster)',
-    signatureOrHash: 'sha256:4b91ac051d92e1'
+    signatureOrHash: ''
   },
   {
     id: 'CUST-EV-98-3',
@@ -526,7 +572,7 @@ export const INITIAL_CUSTODY_EVENTS: CustodyEvent[] = [
     measurementMethod: 'Industrial Mill Scale & Dispatch Manifest #DM-881',
     evidenceLevelResult: 'E3',
     verifiedBy: 'M. Farooq (Receiving Quality Inspector)',
-    signatureOrHash: 'sha256:a914de22cb9840'
+    signatureOrHash: ''
   }
 ];
 
@@ -563,6 +609,7 @@ export const INITIAL_PROCESSING_DISPOSITIONS: ProcessingDisposition[] = [
     // evidence package EVP-2026-UB-001 (1,250 kg claimed of 1,288.4 kg yield).
     id: 'PROC-DISP-2026-09-PETBATCH',
     lotId: 'LOT-BATCH-2026-09-PET',
+    material: 'PET_BOTTLES',
     processorName: 'Bengal Polymers & Flake Mill',
     facilityLocation: 'Bengal Polymers & Flake Mill, Savar',
     intakeTimestamp: '2026-09-26T09:00:00Z',
@@ -576,6 +623,7 @@ export const INITIAL_PROCESSING_DISPOSITIONS: ProcessingDisposition[] = [
   {
     id: 'PROC-DISP-2026-092',
     lotId: 'LOT-2026-092-OCC',
+    material: 'CARDBOARD_OCC',
     processorName: 'Meghna Paper & Pulp Recycling Line 2',
     facilityLocation: 'Meghna Industrial Park, Narayanganj',
     intakeTimestamp: '2026-09-23T14:00:00Z',
@@ -628,9 +676,9 @@ export const INITIAL_POINTS_LEDGER: PointsLedgerEntry[] = [
     timestamp: '2026-09-29T16:20:00Z',
     ruleVersion: 'RULES_V1.2_GULSHAN_CLEANLANE',
     sourceEvent: 'SERVICE_COMPLETED_SCALE_VERIFIED',
-    description: 'Booking CL-BK-2026-098: 8.2 kg verified recovery (PET & HDPE)',
+    description: 'Booking CL-BK-2026-098: 8.2 kg of bottles confirmed on the hub scale.',
     type: 'CREDIT',
-    amount: 370,
+    amount: 369,
     status: 'AVAILABLE',
     linkedBookingId: 'CL-BK-2026-098'
   },
@@ -640,9 +688,9 @@ export const INITIAL_POINTS_LEDGER: PointsLedgerEntry[] = [
     timestamp: '2026-10-05T14:30:00Z',
     ruleVersion: 'RULES_V1.2_GULSHAN_CLEANLANE',
     sourceEvent: 'BOOKING_SCHEDULED_AWAITING_VERIFICATION',
-    description: 'Booking CL-BK-2026-101 estimated points (Held until E2 receiving scale verification)',
+    description: 'Booking CL-BK-2026-101: estimated points, held until the hub scale confirms the weight.',
     type: 'PENDING_HOLD',
-    amount: 175,
+    amount: 608,
     status: 'PENDING',
     linkedBookingId: 'CL-BK-2026-101'
   }
@@ -725,9 +773,9 @@ export const INITIAL_COMPLAINTS: ServiceComplaint[] = [
     id: 'CMP-2026-014',
     customerId: 'CUST-BIZ-511',
     customerName: 'Artisan Roastery & Café',
-    type: 'MISSED_COLLECTION',
+    type: 'OTHER',
     bookingId: 'CL-BK-2026-104',
-    description: 'Collector window passed yesterday without a pickup; cardboard is blocking the rear loading dock.',
+    description: 'Nobody has confirmed our pickup for this afternoon and cardboard is blocking the rear loading dock. Is someone coming?',
     status: 'OPEN',
     createdAt: '2026-10-05T19:30:00Z'
   },
@@ -739,7 +787,7 @@ export const INITIAL_COMPLAINTS: ServiceComplaint[] = [
     bookingId: 'CL-BK-2026-095',
     description: 'Customer noted hanging scale read 14.8 kg but scale hub showed 14.1 kg. Requesting clarification on moisture loss policy.',
     status: 'RESOLVED',
-    resolutionNotes: 'Operator verified calibrated platform scale record and shared moisture dissipation receipt. Customer agreed to 14.1 kg accepted weight with 50 bonus retention points credited.',
+    resolutionNotes: 'Operator verified calibrated platform scale record and shared moisture dissipation receipt. Customer agreed to the 14.1 kg hub weight.',
     createdAt: '2026-10-04T12:00:00Z',
     resolvedAt: '2026-10-04T17:30:00Z'
   }
@@ -755,7 +803,7 @@ export const INITIAL_BRAND_CAMPAIGNS: BrandCampaign[] = [
     startDate: '2026-09-01',
     endDate: '2026-12-31',
     targetRecoveryKg: 5000,
-    allocatedVerifiedKg: 1840,
+    allocatedVerifiedKg: 1250,
     bonusPointsPerKg: 30,
     regulatoryFramework: 'Bangladesh Solid Waste Management Rules 2021 (Schedule 4 EPR Principles)',
     status: 'ACTIVE'
@@ -769,7 +817,7 @@ export const INITIAL_BRAND_CAMPAIGNS: BrandCampaign[] = [
     startDate: '2026-09-15',
     endDate: '2026-11-30',
     targetRecoveryKg: 8000,
-    allocatedVerifiedKg: 3110,
+    allocatedVerifiedKg: 0,
     bonusPointsPerKg: 15,
     regulatoryFramework: 'Industrial Packaging Recycling Standard & DOE Circular Roadmap',
     status: 'ACTIVE'
@@ -781,9 +829,11 @@ export const INITIAL_EVIDENCE_PACKAGES: EvidencePackage[] = [
     id: 'EVP-2026-UB-001',
     campaignId: 'CAMP-UNILEVER-01',
     sponsorName: 'Unilever Bangladesh',
-    title: 'Q3 Verified Post-Consumer PET Clean Lane Package #1',
+    title: 'Verified Post-Consumer PET Clean Lane Package #1',
     claimType: 'RECOVERED_POST_CONSUMER_PET',
-    period: 'September 2026 (Monthly Audit)',
+    material: 'PET_BOTTLES',
+    allocations: [{ dispositionId: 'PROC-DISP-2026-09-PETBATCH', lotId: 'LOT-BATCH-2026-09-PET', kg: 1250 }],
+    period: '2026-09-01 to 2026-09-30',
     evidencedWeightKg: 1250,
     includedLotCount: 78,
     includedTransactionCount: 94,

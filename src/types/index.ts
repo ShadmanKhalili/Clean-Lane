@@ -1,6 +1,12 @@
 // Domain Types for Clean Lane Platform
 // Aligned with PRD specifications
 
+/** Text shown to people, in both app languages. */
+export interface Bilingual {
+  en: string;
+  bn: string;
+}
+
 export type EvidenceLevel = 'E0' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5';
 
 export interface EvidenceLevelInfo {
@@ -126,8 +132,6 @@ export interface MaterialCategoryInfo {
   prepInstructions: string;
   prepInstructionsBn: string;
   cleanLaneAccepted: boolean;
-  unitValueBdtPerKg: number; // For cash payout if applicable
-  rewardPointsPerKg: number; // Base reward points
   excludedContaminants: string[];
 }
 
@@ -185,6 +189,13 @@ export interface Booking {
   ruleVersionApplied?: string;
 }
 
+export type PickupFailure =
+  | 'customer_unavailable'
+  | 'inaccessible'
+  | 'contaminated_stream'
+  | 'cancelled_at_door'
+  | 'cancelled_by_customer';
+
 export interface PickupJob {
   id: string;
   bookingId: string;
@@ -193,18 +204,26 @@ export interface PickupJob {
   customerAddress: string;
   customerPhone: string;
   accessNotes: string;
+  /** Local calendar day of the pickup, YYYY-MM-DD. Decides which jobs are "today". */
+  scheduledDate: string;
+  /** Time window only, e.g. "09:00 AM - 11:30 AM". */
   scheduledWindow: string;
+  /** Set when the operator hands the job to a collector (who still has to accept it). */
+  dispatchedAt?: string;
+  /** How many times the pickup has been re-opened after a failed visit. */
+  retries?: number;
   expectedMaterials: MaterialCategory[];
   status: 'PENDING' | 'ACCEPTED' | 'EN_ROUTE' | 'COMPLETED' | 'EXCEPTION';
   outcome?: 'COLLECTED' | 'PARTIALLY_COLLECTED' | 'CUSTOMER_UNAVAILABLE' | 'CANNOT_ACCESS' | 'MATERIAL_UNSUITABLE';
-  exceptionReason?: 'customer_unavailable' | 'inaccessible' | 'contaminated_stream' | 'cancelled_at_door';
+  exceptionReason?: PickupFailure;
   fieldReport?: {
     completedAt: string;
     materialWeights: { category: MaterialCategory; weightKg: number; bagCount: number }[];
     totalWeightKg: number;
     weightMethod: 'field_scale' | 'estimate' | 'not_measured';
     customerAckCode: string;
-    batchLotId: string;
+    /** One lot per material collected. */
+    lotIds: string[];
     photoEvidenceRecorded: boolean;
     syncStatus: 'synced' | 'pending_sync_offline';
     uncollectedNotes?: string;
@@ -225,6 +244,8 @@ export interface MaterialLot {
   evidenceLevel: EvidenceLevel;
   discrepancyPercentage?: number;
   discrepancyResolved?: boolean;
+  /** When the collector handed the lot over; the hub weighs it separately. */
+  handedOverAt?: string;
   parentLotId?: string;
   childLotIds?: string[];
   sortingLossResidueKg?: number;
@@ -269,6 +290,7 @@ export interface SortingTransformation {
 export interface ProcessingDisposition {
   id: string;
   lotId: string;
+  material: MaterialCategory;
   processorName: string;
   facilityLocation: string;
   intakeTimestamp: string;
@@ -353,6 +375,9 @@ export interface EvidencePackage {
   sponsorName: string;
   title: string;
   claimType: 'RECOVERED_POST_CONSUMER_PET' | 'RIGID_CIRCULAR_PACKAGING' | 'RESIDENTIAL_SEGREGATION_PILOT';
+  material: MaterialCategory;
+  /** Exactly which recycled kilograms this package uses up. Adds up to evidencedWeightKg. */
+  allocations: { dispositionId: string; lotId: string; kg: number }[];
   period: string;
   evidencedWeightKg: number;
   includedLotCount: number;
@@ -385,6 +410,7 @@ export type NotificationType =
   | 'COLLECTOR_EN_ROUTE'
   | 'COLLECTION_COMPLETED'
   | 'POINTS_UNLOCKED'
+  | 'SUPPORT_REPLY'
   | 'PREPARATION_ALERT';
 
 export type NotificationChannel = 'IN_APP' | 'SMS' | 'PUSH' | 'WHATSAPP';
@@ -426,7 +452,8 @@ export interface AppNotification {
   scheduledSendTime: string;
   sentAt?: string;
   read: boolean;
-  preparationInstructions: {
+  /** Only on pickup reminders. */
+  preparationInstructions?: {
     steps: PrepStep[];
     materialSpecific: MaterialPrepGuide[];
     gatePlacementNote: string;

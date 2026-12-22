@@ -4,9 +4,11 @@ import {
   MaterialCategory,
   MaterialPrepGuide,
   NotificationSettings,
-  PrepStep
+  PrepStep,
+  ServiceComplaint
 } from '../types';
 import { MATERIAL_TAXONOMY } from '../data/mockData';
+import { daysBetween, localDay } from '../utils/seedTime';
 
 /**
  * Clean Lane Automated Notification Service
@@ -118,6 +120,7 @@ export function generate24HourReminder(
   options?: {
     customDate?: string;
     channel?: 'IN_APP' | 'SMS' | 'PUSH' | 'WHATSAPP';
+    now?: Date;
   }
 ): AppNotification {
   const prep = buildPrepGuidanceForMaterials(
@@ -134,15 +137,18 @@ export function generate24HourReminder(
     .map((m) => MATERIAL_TAXONOMY[m.category]?.nameBn || m.category)
     .join(', ');
 
-  const title = `Reminder: Collection tomorrow (${booking.scheduledDate})`;
-  const titleBn = `স্মারক: আগামীকাল বর্জ্য সংগ্রহ (${booking.scheduledDate})`;
+  const isToday = daysBetween(localDay(options?.now), booking.scheduledDate) <= 0;
+  const day = isToday ? 'today' : 'tomorrow';
+  const dayBn = isToday ? 'আজ' : 'আগামীকাল';
+  const title = `Reminder: Collection ${day} (${booking.scheduledDate})`;
+  const titleBn = `স্মারক: ${dayBn} বর্জ্য সংগ্রহ (${booking.scheduledDate})`;
 
-  const message = `Your Clean Lane pickup is scheduled for tomorrow between ${booking.scheduledTimeWindow} at ${booking.address}. Please follow preparation steps to ensure full points & verification.`;
-  const messageBn = `আপনার ক্লিন লেন সংগ্রহ আগামীকাল ${booking.scheduledTimeWindow} সময়ে (${booking.address}) নির্ধারিত রয়েছে। পূর্ণ পয়েন্ট নিশ্চিত করতে প্রস্তুতি নির্দেশিকা অনুসরণ করুন।`;
+  const message = `Your Clean Lane pickup is scheduled for ${day} between ${booking.scheduledTimeWindow} at ${booking.address}. Please follow preparation steps to ensure full points & verification.`;
+  const messageBn = `আপনার ক্লিন লেন সংগ্রহ ${dayBn} ${booking.scheduledTimeWindow} সময়ে (${booking.address}) নির্ধারিত রয়েছে। পূর্ণ পয়েন্ট নিশ্চিত করতে প্রস্তুতি নির্দেশিকা অনুসরণ করুন।`;
 
-  const smsPreview = `[Clean Lane] Reminder: Recyclables pickup tomorrow (${booking.scheduledDate}) between ${booking.scheduledTimeWindow} for ${booking.customerName}. Prepare items: ${materialsSummary}. Keep clean & dry. Track live: https://cleanlane.app/b/${booking.id}`;
+  const smsPreview = `[Clean Lane] Reminder: Recyclables pickup ${day} (${booking.scheduledDate}) between ${booking.scheduledTimeWindow} for ${booking.customerName}. Prepare items: ${materialsSummary}. Keep clean & dry. Booking ${booking.id}.`;
 
-  const pushPreview = `⏰ Collection Tomorrow at ${booking.scheduledTimeWindow.split('-')[0]}! Tap to view bag preparation instructions for ${booking.materials.length} item types.`;
+  const pushPreview = `⏰ Collection ${day} at ${booking.scheduledTimeWindow.split('-')[0]}! Tap to view bag preparation instructions for ${booking.materials.length} item types.`;
 
   return {
     id: `NOTIF-24H-${booking.id}-${Date.now().toString(36)}`,
@@ -170,80 +176,31 @@ export function generate24HourReminder(
   };
 }
 
-/**
- * Initial mock notifications to seed the notification center
- */
-export const INITIAL_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: 'NOTIF-24H-INIT-01',
-    customerId: 'CUST-H-801',
-    customerName: 'Nasreen Akhter',
-    customerPhone: '+880 1711-234567',
-    bookingId: 'CL-BK-2026-101',
-    type: 'COLLECTION_REMINDER_24H',
-    title: 'Reminder: Collection tomorrow (2026-10-06)',
-    titleBn: 'স্মারক: আগামীকাল বর্জ্য সংগ্রহ (2026-10-06)',
-    message:
-      'Your Clean Lane pickup is scheduled for tomorrow between 08:00 - 10:00 at Apt 4B, Road 54, Gulshan-2. Please rinse, flatten, and separate recyclables.',
-    messageBn:
-      'আপনার বর্জ্য সংগ্রহ আগামীকাল সকাল ০৮:০০ - ১০:০০ সময়ে (অ্যাপার্টমেন্ট ৪বি, রোড ৫৪, গুলশান-২) নির্ধারিত রয়েছে। অনুগ্রহ করে বোতল ধুয়ে চ্যাপ্টা করে রাখুন।',
-    scheduledCollectionDate: '2026-10-06',
-    scheduledTimeWindow: '08:00 - 10:00',
-    address: 'House 14, Apt 4B, Road 54, Gulshan-2, Dhaka',
-    channel: 'SMS',
-    status: 'DELIVERED',
-    scheduledSendTime: '2026-10-05T08:00:00Z',
-    sentAt: '2026-10-05T08:00:15Z',
-    read: false,
-    preparationInstructions: buildPrepGuidanceForMaterials(
-      [
-        { category: 'PET_BOTTLES', approximateBandKg: '2-5 kg' },
-        { category: 'CARDBOARD_OCC', approximateBandKg: '5-10 kg' }
-      ],
-      '08:00 - 10:00',
-      'Ring Apt 4B bell or leave with lobby guard with tag'
-    ),
-    smsPreview:
-      '[Clean Lane] Reminder: Recyclables pickup tomorrow (2026-10-06) 08:00-10:00 for Nasreen Akhter. Materials: PET Bottles, Cardboard. Rinse & flatten boxes. Track: https://cleanlane.app/b/CL-BK-2026-101',
-    pushPreview:
-      '⏰ Collection Tomorrow (08:00 - 10:00)! Tap to see preparation rules for PET Bottles & Cardboard.',
-    createdAt: '2026-10-05T08:00:00Z'
-  },
-  {
-    id: 'NOTIF-CONFIRM-INIT-02',
-    customerId: 'CUST-H-801',
-    customerName: 'Nasreen Akhter',
-    customerPhone: '+880 1711-234567',
-    bookingId: 'CL-BK-2026-101',
-    type: 'BOOKING_CONFIRMED',
-    title: 'Pickup Requested & Lane Approved',
-    titleBn: 'পিকআপ অনুরোধ অনুমোদিত',
-    message:
-      'Your collection booking CL-BK-2026-101 has been confirmed for Gulshan-2 Clean Lane. Collector Tariqul Islam has been assigned.',
-    messageBn:
-      'আপনার বুকিং CL-BK-2026-101 গুলশান-২ ক্লিন লেনের জন্য নিশ্চিত করা হয়েছে। কালেক্টর তরিকুল ইসলাম নিযুক্ত হয়েছেন।',
-    scheduledCollectionDate: '2026-10-06',
-    scheduledTimeWindow: '08:00 - 10:00',
-    address: 'House 14, Apt 4B, Road 54, Gulshan-2, Dhaka',
+/** Tells the customer, inside the app, what the operator answered. */
+export function supportReply(complaint: ServiceComplaint, reply: string, nowIso: string, id: string): AppNotification {
+  return {
+    id: `NOTIF-REPLY-${id}`,
+    customerId: complaint.customerId,
+    customerName: complaint.customerName,
+    bookingId: complaint.bookingId ?? '',
+    type: 'SUPPORT_REPLY',
+    title: `Clean Lane answered your message (${complaint.id})`,
+    titleBn: `ক্লিন লেন আপনার বার্তার উত্তর দিয়েছে (${complaint.id})`,
+    message: reply,
+    messageBn: reply,
+    scheduledCollectionDate: '',
+    scheduledTimeWindow: '',
+    address: '',
     channel: 'IN_APP',
     status: 'DELIVERED',
-    scheduledSendTime: '2026-10-04T10:30:00Z',
-    sentAt: '2026-10-04T10:30:02Z',
-    read: true,
-    preparationInstructions: buildPrepGuidanceForMaterials(
-      [
-        { category: 'PET_BOTTLES', approximateBandKg: '2-5 kg' },
-        { category: 'CARDBOARD_OCC', approximateBandKg: '5-10 kg' }
-      ],
-      '08:00 - 10:00'
-    ),
-    smsPreview:
-      '[Clean Lane] Booking CL-BK-2026-101 confirmed for 2026-10-06 (08:00-10:00). Collector: Tariqul Islam.',
-    pushPreview:
-      '✅ Clean Lane booking confirmed for tomorrow morning!',
-    createdAt: '2026-10-04T10:30:00Z'
-  }
-];
+    scheduledSendTime: nowIso,
+    sentAt: nowIso,
+    read: false,
+    smsPreview: '',
+    pushPreview: '',
+    createdAt: nowIso
+  };
+}
 
 /**
  * Automated reminder dispatcher engine
@@ -288,7 +245,7 @@ export function evaluateAutomatedReminders(
     );
 
     if (!alreadySent) {
-      const reminder = generate24HourReminder(booking);
+      const reminder = generate24HourReminder(booking, { now });
       newReminders.push(reminder);
       logs.push(
         `[AutoScheduler] Dispatched 24H Reminder for Booking #${booking.id} (${booking.customerName}, ${booking.phone}) scheduled for ${booking.scheduledDate} ${booking.scheduledTimeWindow}.`

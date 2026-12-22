@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MaterialGlyph, MATERIALS } from '../../design/materials';
-import type { MaterialCategory } from '../../types';
-import { Camera, Check, ChevronRight, CloudOff, Minus, Plus, RefreshCw } from 'lucide-react';
+import type { MaterialCategory, PickupJob } from '../../types';
+import { relativeDayLabel } from '../customer/dates';
+import { Check, ChevronRight, CloudOff, Minus, Plus, RefreshCw } from 'lucide-react';
 
 export type Lang = 'en' | 'bn';
 export const pick = (lang: Lang, en: string, bn: string) => (lang === 'en' ? en : bn);
@@ -12,15 +13,12 @@ export const fmtNum = (n: number | string, lang: Lang, digits?: number) => {
   return lang === 'bn' ? s.replace(/[0-9]/g, (d) => BN_DIGITS[Number(d)]) : s;
 };
 
-/** "09:00 AM - 11:30 AM (Today)" -> readable in both languages. */
-export const windowText = (w: string, lang: Lang) => {
-  const today = /\(today\)/i.test(w);
-  const core = w.replace(/\s*\([^)]*\)\s*/g, ' ').trim();
-  const date = /\(([^)]*)\)/.exec(w)?.[1];
-  if (lang === 'en') return `${today ? 'Today · ' : date ? `${date} · ` : ''}${core}`;
-  const bn = core.replace(/AM/gi, 'সকাল').replace(/PM/gi, 'বিকাল');
-  return `${today ? 'আজ · ' : date ? `${date} · ` : ''}${fmtNum(bn, 'bn')}`;
-};
+/** "09:00 AM - 11:30 AM" -> readable in both languages. */
+export const windowText = (w: string, lang: Lang) =>
+  lang === 'en' ? w : fmtNum(w.replace(/AM/gi, 'সকাল').replace(/PM/gi, 'বিকাল'), 'bn');
+
+/** "Today · 09:00 AM - 11:30 AM" */
+export const jobWhen = (job: PickupJob, lang: Lang) => `${relativeDayLabel(job.scheduledDate, lang)} · ${windowText(job.scheduledWindow, lang)}`;
 
 /* ------------------------------------------------------------------ */
 /* Theme: normal and "sun mode" (black on white, thick borders, larger text) */
@@ -210,36 +208,46 @@ const PRESETS = [2, 5, 8, 12];
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'] as const;
 
 export interface WeighResult {
-  kg: number;
-  material: MaterialCategory;
-  bags: number;
+  /** One reading per material. */
+  readings: { material: MaterialCategory; kg: number; bags: number }[];
   partial: boolean;
   note: string;
   photo: boolean;
   basis: 'field_scale' | 'estimate' | 'not_measured';
 }
 
+const toKg = (text: string | undefined) => (!text || text === '.' ? 0 : Number(text));
+const kgLabel = (kg: number) => (kg % 1 ? kg.toFixed(1) : String(kg));
+
 export const WeighPad: React.FC<{
   lang: Lang;
   who: string;
   materials: MaterialCategory[];
   offline: boolean;
-  tag: string;
-  onTag: (v: string) => void;
-  onScan: () => void;
   onCancel: () => void;
   onConfirm: (r: WeighResult) => void;
-}> = ({ lang, who, materials, offline, tag, onTag, onScan, onCancel, onConfirm }) => {
-  const [text, setText] = useState('');
-  const [material, setMaterial] = useState<MaterialCategory>(materials[0] ?? 'PET_BOTTLES');
-  const [bags, setBags] = useState(2);
+}> = ({ lang, who, materials, offline, onCancel, onConfirm }) => {
+  const [pool, setPool] = useState<MaterialCategory[]>(materials.length ? materials : ['PET_BOTTLES']);
+  const [material, setMaterial] = useState<MaterialCategory>(pool[0]);
+  // Each material has its own reading, so cardboard is never logged as bottles.
+  const [texts, setTexts] = useState<Partial<Record<MaterialCategory, string>>>({});
+  const [bagCounts, setBagCounts] = useState<Partial<Record<MaterialCategory, number>>>({});
+  const [adding, setAdding] = useState(false);
   const [more, setMore] = useState(false);
   const [partial, setPartial] = useState(false);
   const [note, setNote] = useState('');
-  const [photo, setPhoto] = useState(true);
+  const [photo, setPhoto] = useState(false);
   const [basis, setBasis] = useState<WeighResult['basis']>('field_scale');
-  const kg = text === '' || text === '.' ? 0 : Number(text);
-  const valid = kg > 0 && kg <= 200 && (!partial || note.trim().length > 0);
+
+  const text = texts[material] ?? '';
+  const bags = bagCounts[material] ?? 1;
+  const setText = (next: (t: string) => string) => setTexts((all) => ({ ...all, [material]: next(all[material] ?? '') }));
+  const setBags = (next: (n: number) => number) => setBagCounts((all) => ({ ...all, [material]: next(all[material] ?? 1) }));
+
+  const readings = pool.map((m) => ({ material: m, kg: toKg(texts[m]), bags: bagCounts[m] ?? 1 })).filter((r) => r.kg > 0);
+  const total = Number(readings.reduce((a, r) => a + r.kg, 0).toFixed(1));
+  const nextMaterial = toKg(text) > 0 ? pool.find((m) => m !== material && !toKg(texts[m])) : undefined;
+  const valid = readings.length > 0 && readings.every((r) => r.kg <= 200) && (!partial || note.trim().length > 0);
 
   const press = (k: string) =>
     setText((t) => {
@@ -257,9 +265,10 @@ export const WeighPad: React.FC<{
     else if (e.key === 'Backspace') press('del');
   };
 
-  const submit = () => valid && onConfirm({ kg, material, bags, partial, note, photo, basis });
-  const kgText = kg % 1 ? kg.toFixed(1) : String(kg);
-  const pool = materials.length ? materials : (['PET_BOTTLES'] as MaterialCategory[]);
+  const submit = () => valid && onConfirm({ readings, partial, note, photo, basis });
+  const kgText = kgLabel(total);
+  const rest = (Object.keys(MATERIALS) as MaterialCategory[]).filter((m) => !pool.includes(m));
+  const name = (m: MaterialCategory) => pick(lang, MATERIALS[m].en, MATERIALS[m].bn);
 
   return (
     <Sheet label={pick(lang, `Weigh the bag at ${who}`, `${who} — ব্যাগ ওজন করুন`)} onClose={onCancel}>
@@ -269,6 +278,52 @@ export const WeighPad: React.FC<{
           <button type="button" onClick={onCancel} className="h-12 shrink-0 rounded-full px-4 font-bold cf-muted">{pick(lang, 'Cancel', 'বাতিল')}</button>
         </div>
 
+        <fieldset className="mt-1">
+          <legend className="mb-1 text-[.85em] font-bold cf-muted">
+            {pool.length > 1 ? pick(lang, 'Weigh each material on its own', 'প্রতিটি উপাদান আলাদা ওজন করুন') : pick(lang, 'What is in the bag?', 'ব্যাগে কী আছে?')}
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {pool.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={material === m}
+                onClick={() => setMaterial(m)}
+                className="cf-chip !min-h-[48px]"
+                style={material === m ? { background: 'var(--prim)', color: 'var(--prim-fg)', borderColor: 'var(--prim)' } : undefined}
+              >
+                <span className="grid h-7 w-7 place-items-center rounded-full bg-white"><MaterialGlyph material={m} size={20} /></span>
+                {name(m)}
+                {toKg(texts[m]) > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    · {fmtNum(kgLabel(toKg(texts[m])), lang)} {pick(lang, 'kg', 'কেজি')} <Check size={16} aria-hidden="true" />
+                  </span>
+                )}
+              </button>
+            ))}
+            {rest.length > 0 && !adding && (
+              <button type="button" onClick={() => setAdding(true)} className="cf-chip !min-h-[48px] !bg-transparent">
+                <Plus size={18} aria-hidden="true" /> {pick(lang, 'Something else', 'অন্য কিছু')}
+              </button>
+            )}
+            {adding &&
+              rest.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    setPool((all) => [...all, m]);
+                    setMaterial(m);
+                    setAdding(false);
+                  }}
+                  className="cf-chip !min-h-[48px] border-dashed !bg-transparent"
+                >
+                  <Plus size={18} aria-hidden="true" /> {name(m)}
+                </button>
+              ))}
+          </div>
+        </fieldset>
+
         <output aria-live="polite" className="my-1 block text-center font-display text-[64px] font-extrabold leading-none" data-testid="weigh-display">
           {text === '' ? <span style={{ opacity: 0.25 }}>0</span> : fmtNum(text, lang)}
           <span className="ml-2 text-2xl cf-muted">{pick(lang, 'kg', 'কেজি')}</span>
@@ -276,7 +331,7 @@ export const WeighPad: React.FC<{
 
         <div className="my-2 grid grid-cols-4 gap-2" role="group" aria-label={pick(lang, 'Quick weights', 'দ্রুত ওজন')}>
           {PRESETS.map((p) => (
-            <button key={p} type="button" onClick={() => setText(String(p))} className="cf-chip !justify-center !rounded-2xl !py-3 !pl-2 !pr-2 active:scale-95">
+            <button key={p} type="button" onClick={() => setText(() => String(p))} className="cf-chip !justify-center !rounded-2xl !py-3 !pl-2 !pr-2 active:scale-95">
               {fmtNum(p, lang)} {pick(lang, 'kg', 'কেজি')}
             </button>
           ))}
@@ -303,25 +358,6 @@ export const WeighPad: React.FC<{
           ))}
         </div>
 
-        <fieldset className="mt-3">
-          <legend className="mb-1 text-[.85em] font-bold cf-muted">{pick(lang, 'What is in the bag?', 'ব্যাগে কী আছে?')}</legend>
-          <div className="flex flex-wrap gap-2">
-            {pool.map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={material === m}
-                onClick={() => setMaterial(m)}
-                className="cf-chip !min-h-[48px]"
-                style={material === m ? { background: 'var(--prim)', color: 'var(--prim-fg)', borderColor: 'var(--prim)' } : undefined}
-              >
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-white"><MaterialGlyph material={m} size={20} /></span>
-                {pick(lang, MATERIALS[m].en, MATERIALS[m].bn)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
         <div className="mt-3 flex items-center justify-between gap-3">
           <span className="font-bold">{pick(lang, 'Bags', 'ব্যাগ')}</span>
           <div className="flex items-center gap-2">
@@ -332,7 +368,7 @@ export const WeighPad: React.FC<{
         </div>
 
         <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="mt-2 flex h-12 w-full items-center justify-between rounded-xl px-1 text-[.95em] font-bold cf-muted">
-          <span>{pick(lang, 'More: partial pickup, photo, bag tag', 'আরও: আংশিক পিকআপ, ছবি, ব্যাগ ট্যাগ')}</span>
+          <span>{pick(lang, 'More: partial pickup, photo, how it was weighed', 'আরও: আংশিক পিকআপ, ছবি, ওজনের ধরন')}</span>
           <ChevronRight size={18} style={{ transform: more ? 'rotate(90deg)' : undefined }} aria-hidden="true" />
         </button>
         {more && (
@@ -359,25 +395,31 @@ export const WeighPad: React.FC<{
                 <option value="not_measured">{pick(lang, 'Not weighed here', 'এখানে ওজন হয়নি')}</option>
               </select>
             </div>
-            <div>
-              <label htmlFor="cf-tag" className="mb-1 block text-[.85em] font-bold">{pick(lang, 'Bag tag', 'ব্যাগ ট্যাগ')}</label>
-              <div className="flex gap-2">
-                <input id="cf-tag" value={tag} onChange={(e) => onTag(e.target.value)} className="h-12 min-w-0 flex-1 rounded-xl border-2 bg-white px-3 font-mono text-black" style={{ borderColor: 'var(--line)' }} />
-                <button type="button" onClick={onScan} className="cf-btn !min-h-[48px]" aria-label={pick(lang, 'Scan the bag tag with the camera', 'ক্যামেরায় ব্যাগ ট্যাগ স্ক্যান করুন')}><Camera size={20} aria-hidden="true" /></button>
-              </div>
-            </div>
           </div>
         )}
 
-        <button type="button" disabled={!valid} onClick={submit} className="cf-btn cf-btn-primary mt-3 !min-h-[64px] w-full !text-[1.1em]" data-testid="weigh-confirm">
-          {valid
-            ? offline
-              ? pick(lang, `Save ${kgText} kg on phone`, `${fmtNum(kgText, lang)} কেজি ফোনে সংরক্ষণ`)
-              : pick(lang, `Confirm ${kgText} kg`, `${fmtNum(kgText, lang)} কেজি নিশ্চিত করুন`)
-            : partial && kg > 0
-            ? pick(lang, 'Add a note', 'একটি নোট লিখুন')
-            : pick(lang, 'Enter the weight', 'ওজন লিখুন')}
-        </button>
+        <div className="sticky bottom-0 -mx-4 -mb-5 px-4 pb-5" style={{ background: 'var(--bg)' }}>
+        {nextMaterial ? (
+          <>
+            <button type="button" onClick={() => setMaterial(nextMaterial)} className="cf-btn cf-btn-primary mt-3 !min-h-[64px] w-full !text-[1.1em]" data-testid="weigh-next">
+              {pick(lang, `Next: ${name(nextMaterial)}`, `এরপর: ${name(nextMaterial)}`)} <ChevronRight size={22} aria-hidden="true" />
+            </button>
+            <button type="button" disabled={!valid} onClick={submit} className="mt-1 min-h-12 w-full font-bold underline underline-offset-4 disabled:opacity-40" data-testid="weigh-confirm">
+              {pick(lang, `There is nothing else. Save ${kgText} kg`, `আর কিছু নেই। ${fmtNum(kgText, lang)} কেজি সংরক্ষণ`)}
+            </button>
+          </>
+        ) : (
+          <button type="button" disabled={!valid} onClick={submit} className="cf-btn cf-btn-primary mt-3 !min-h-[64px] w-full !text-[1.1em]" data-testid="weigh-confirm">
+            {valid
+              ? offline
+                ? pick(lang, `Save ${kgText} kg on phone`, `${fmtNum(kgText, lang)} কেজি ফোনে সংরক্ষণ`)
+                : pick(lang, `Confirm ${kgText} kg`, `${fmtNum(kgText, lang)} কেজি নিশ্চিত করুন`)
+              : partial && total > 0
+              ? pick(lang, 'Add a note', 'একটি নোট লিখুন')
+              : pick(lang, 'Enter the weight', 'ওজন লিখুন')}
+          </button>
+        )}
+        </div>
       </div>
     </Sheet>
   );
