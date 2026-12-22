@@ -186,6 +186,8 @@ describe('customerJourney', () => {
     expect(j.stops[1].hintEn).toMatch(/on the way/);
     expect(customerJourney(b('QUANTITY_CONFIRMED')).stops[3].state).toBe('current');
     expect(customerJourney(b('PROCESSED')).stops.every((s) => s.state === 'done')).toBe(true);
+    // A stop still in progress must not claim to be finished.
+    expect(customerJourney(b('ENTERED_RECOVERY_CHAIN')).stops[4]).toMatchObject({ state: 'current', en: 'With the recycler' });
     expect(customerJourney(b('CANCELLED')).outcome).toBe('cancelled');
     expect(customerJourney(b('QUANTITY_UNDER_REVIEW')).stops[2]).toMatchObject({ state: 'current', hintEn: expect.stringMatching(/checking/) });
   });
