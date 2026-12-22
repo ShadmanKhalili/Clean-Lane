@@ -4,9 +4,9 @@ Use this on the day. It covers equipment, checklists, the 5-minute demo script,
 fallbacks and investor Q&A.
 
 > **Status note.** The big screen (`?pitch`), collector phone (`?drive=ROOM`) and
-> audience phone (`?join=ROOM`) are still being built. Anything marked
-> **(planned)** is what we intend to build. Confirm each one on rehearsal day
-> before relying on it.
+> audience phone (`?join=ROOM`) are built. Phones can only join once Firebase is set
+> up (see `FIREBASE_SETUP.md`).
+> Rehearse the full demo once before the day.
 
 ## Equipment
 
@@ -22,7 +22,7 @@ fallbacks and investor Q&A.
 
 ### T-minus 1 day
 
-- [ ] Open `https://<your-site>/?pitch` on the laptop. Confirm the **Live** badge (planned).
+- [ ] Open `https://<your-site>/?pitch` on the laptop. Confirm the **Live** badge.
 - [ ] Join from a phone on mobile data. Confirm the booking appears on the big screen.
 - [ ] Check the Firebase console usage page for the project.
 - [ ] Rehearse the full demo once, start to finish, with a timer.
@@ -34,11 +34,11 @@ fallbacks and investor Q&A.
 - [ ] Open `/?pitch` on the projector. Confirm **Live** and that the map loads.
 - [ ] Open the presenter phone on `?drive=ROOM` (the room code is shown on the big screen).
 - [ ] Turn on the hotspot and check the laptop can reach the site over it.
-- [ ] Clear any test bookings: press **R** to reset the room (planned).
+- [ ] Clear any test bookings: press **R** to reset the room.
 
 ### T-minus 10 minutes
 
-- [ ] Press **D** on the big screen to show the collector-phone QR and join QR (planned).
+- [ ] Press **D** on the big screen to show the collector-phone QR and join QR.
 - [ ] Scan the join QR with a colleague's phone. Confirm a pin drops.
 - [ ] Do one full dry run with the colleague's phone as the audience:
       book, accept, weigh, verify, and check the points screen on their phone.
@@ -89,7 +89,7 @@ step is recorded."
 **SAY:** "Let's see the rest of the day's pickups."
 
 **DO:** Press **F** to fast-forward real bookings through verify, dispatch and
-recycle (planned). Bags move from the hub to the recycler, and the totals tick up.
+recycle. Bags move from the hub to the recycler, and the totals tick up.
 
 **SAY:** "Every bag is now traceable from the door to the recycler."
 
@@ -97,10 +97,10 @@ recycle (planned). Bags move from the hub to the recycler, and the totals tick u
 
 **DO:**
 
-1. Press **V** to open the journey of the latest verified booking (planned).
+1. Press **V** to open the journey of the latest verified booking.
    Alternatively, scan the verify link on a phone.
 2. Walk through the stages: booked, collected, verified, dispatched, recycled.
-3. Press **Simulate tampering** (planned). The chain breaks at the edited weight.
+3. Press **Simulate tampering**. The chain breaks at the edited weight.
 
 **SAY:** "This is what goes on the bottle. Each step is linked to the one before
 it. Change one number and the chain breaks exactly where it changed."
@@ -133,15 +133,14 @@ Use the first one that fits. Practise each one once.
 | Problem | What to do |
 | --- | --- |
 | **Venue Wi-Fi fails** | Switch the laptop to the personal hotspot. Reload `/?pitch`. Confirm **Live**. |
-| **Firebase unreachable** | Press **B** to turn on offline backup (planned). Press **S** to start the simulated audience (planned). Say: "Let me show you a simulated room." Note: offline backup only syncs tabs in one browser on one device, so audience phones cannot join. |
+| **Firebase unreachable** | Press **B** to turn on offline backup. Press **S** to start the simulated audience. Say: "Let me show you a simulated room." Note: offline backup only syncs tabs in one browser on one device, so audience phones cannot join. |
 | **Projector fails** | Run the collector and verify flow on the presenter phone. Hand the phone around the room. Narrate what each person sees. |
-| **Nobody joins** | Press **S** to start the simulated audience (planned). Say: "The room is filling up. Here's what it looks like." |
+| **Nobody joins** | Press **S** to start the simulated audience. Say: "The room is filling up. Here's what it looks like." |
 
 After a fallback, press **R** to reset the room before you resume real bookings.
 
-## Presenter shortcuts (planned: confirm on rehearsal day)
+## Presenter shortcuts
 
-These shortcuts are planned. They may change before the event.
 
 | Key | Action |
 | --- | --- |

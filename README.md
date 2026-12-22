@@ -70,7 +70,7 @@ Examples:
 
 ## Demo data
 
-- All state is seeded from mock data in `src/data/mockData.ts` and persisted in the browser's `localStorage`, under keys prefixed `cleanlane:v1:` (see `src/hooks/usePersistentState.ts`). Storage errors degrade to in-memory state.
+- All state is seeded from mock data in `src/data/mockData.ts` and persisted in the browser's `localStorage`, under keys prefixed `cleanlane:v4:` (see `src/hooks/usePersistentState.ts`). Each value is stored with the day it was saved, so opening it on a later day moves its dates forward and today's pickup stays today. Storage errors degrade to in-memory state.
 - Use **Reset demo data** in the Account drawer (customer app) to clear every `cleanlane:` key and reload. The error screen also offers the same reset.
 - Seed dates were authored against `SEED_ANCHOR_DATE` (`2026-10-06`). `rebaseSeed` in `src/utils/seedTime.ts` shifts every date in the seed by the number of days between that anchor and the current date, so the demo's "today" is the real today. Identifiers are not changed.
 
@@ -93,10 +93,14 @@ src/
     operator/             Operations dashboard
     processor/            Processor facility workspace
     traceability/         Chain-of-custody and evidence-model views
-  data/mockData.ts        Seed data (bookings, lots, ledger, campaigns, catalogues)
+  data/                   Seed data (mockData.ts) and how it is assembled (seed.ts)
   domain/
     rules.ts              Scale tolerance, reward rates, points balance and ledger rules
+    lifecycle.ts          Every step from booking to brand claim, as pure functions (no React or browser code)
+    claims.ts             Which recycled kilograms are still free to claim, per material
     lots.ts               Lot lifecycle guards (split, hand-over, sorting, processing)
+    custodyChain.ts       Hash-linked custody records and their verification
+    privacy.ts            What brands and the public may see of a custody record
     customers.ts          Customer profiles and role mapping
   hooks/usePersistentState.ts  useState backed by localStorage, plus clearPersistedState
   services/notificationService.ts  Reminder scheduling and simulated SMS / push / in-app channels
@@ -127,7 +131,10 @@ Rules live in `src/domain/rules.ts` and are covered by `src/__tests__/rules.test
   - A lot that has been split into child lots is never counted, sorted or processed again alongside its children.
   - A collector can hand a lot to the hub only while the lot is in their custody and has no hub weight yet.
   - Only hub-verified (E2) original lots are ready to sort.
-  - Hub-held or dispatched (E2/E3) lots without a processing outcome are ready for processing.
+  - Only lots that were dispatched (E3) and have arrived with the processor can be processed.
+  - A pickup with several materials makes one lot per material. Its points are released once, when every lot is weighed at the hub.
+  - A booking shows "Recycled" only when every lot from it has been recycled.
+- **Brand claims** (`src/domain/claims.ts`): a claim can use only recycled lots of the campaign's own material, and stores exactly which lots and how many kilograms.
 
 ## Deployment
 
@@ -143,5 +150,7 @@ Deployment is configured for Netlify in `netlify.toml`:
 ## Current limitations
 
 - Front-end only. There is no backend, database or authentication; anyone who opens the app can act as any role.
-- All data is mock or seeded and lives in the browser. Nothing is shared between browsers or devices.
+- All data is mock or seeded and lives in the browser. Nothing is shared between browsers or devices, except in the live pitch rooms.
+- Real organisations appear as examples only and are tagged "Illustrative, not a partner".
+- See [docs/PILOT_PLAN.md](docs/PILOT_PLAN.md) for what a real pilot needs.
 - Notifications, SMS, push and WhatsApp messages are simulated in the UI. Nothing is sent to a real phone or inbox.
