@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DhakaMap } from './DhakaMap';
 import { useLiveRoom, useAudienceSimulator, type TransportChoice, type LiveRoom } from '../useLiveRoom';
-import { STAGES, newRoomCode, roomTotals, stageIndex, type LiveAction } from '../model';
-import { driveUrl, joinUrl, verifyLiveUrl } from '../routes';
+import { STAGES, forBigScreen, newRoomCode, roomTotals, stageIndex, type LiveAction } from '../model';
+import { ensureRoomKey } from '../roomKey';
+import { isFirebaseConfigured } from '../transport';
+import { backupDriveUrl, driveUrl, joinUrl, verifyLiveUrl } from '../routes';
 import { JoinPanel } from './stage/JoinPanel';
 import { LiveNumbers } from './stage/LiveNumbers';
 import { LiveFeed } from './stage/LiveFeed';
@@ -12,6 +14,7 @@ import { buildFeed, buildImpact } from './stage/feed';
 
 const ROOM_KEY = 'cleanlane:pitch-room';
 const TRANSPORT_KEY = 'cleanlane:pitch-transport';
+const NAMES_KEY = 'cleanlane:pitch-names-off';
 const ROOM_RE = /^[A-HJ-NP-Z2-9]{4}$/;
 
 /**
@@ -38,6 +41,10 @@ const readChoice = (): TransportChoice => {
   return 'auto';
 };
 
+const readNamesOff = () => {
+  try { return window.sessionStorage.getItem(NAMES_KEY) === '1'; } catch { return false; }
+};
+
 const STAGE_CSS = `
 @keyframes stage-feed-in { from { opacity: 0; transform: translateY(-14px) } to { opacity: 1; transform: none } }
 .stage-feed-in { animation: stage-feed-in .5s cubic-bezier(.16,1,.3,1) both; }
@@ -56,8 +63,11 @@ export const PitchStage: React.FC = () => {
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
 
-  const live = useLiveRoom(room, choice);
-  const simulating = simOn ?? live.transport === 'local';
+  const [namesOff, setNamesOff] = useState(readNamesOff);
+
+  const live = useLiveRoom(room, choice, { host: true });
+  const backup = live.transport === 'local';
+  const simulating = simOn ?? backup;
 
   // Test mode: simulator-created bookings are real (non-simulated) and walk to "collected" by themselves.
   const simLive = useMemo<LiveRoom>(
@@ -72,8 +82,8 @@ export const PitchStage: React.FC = () => {
     const id = window.setInterval(() => {
       for (const b of liveRef.current.bookings) {
         if (b.simulated) continue;
-        if (b.stage === 'booked') void liveRef.current.act(b.id, { type: 'accept', collector: 'Test' });
-        else if (b.stage === 'accepted') void liveRef.current.act(b.id, { type: 'collect', weightKg: 3 + (b.id.charCodeAt(4) % 7) });
+        if (b.stage === 'booked') liveRef.current.act(b.id, { type: 'accept', collector: 'Test' }).catch(() => {});
+        else if (b.stage === 'accepted') liveRef.current.act(b.id, { type: 'collect', weightKg: 3 + (b.id.charCodeAt(4) % 7) }).catch(() => {});
       }
     }, 1500);
     return () => window.clearInterval(id);
@@ -87,9 +97,10 @@ export const PitchStage: React.FC = () => {
   }, [toast]);
 
   const { bookings } = live;
+  const shown = useMemo(() => forBigScreen(bookings, live.hidden, namesOff), [bookings, live.hidden, namesOff]);
   const totals = useMemo(() => roomTotals(bookings), [bookings]);
   const impact = useMemo(() => buildImpact(bookings), [bookings]);
-  const feed = useMemo(() => buildFeed(bookings, 7), [bookings]);
+  const feed = useMemo(() => buildFeed(shown, 7), [shown]);
   const counts = useMemo(() => {
     const simulated = bookings.filter((b) => b.simulated).length;
     return { real: bookings.length - simulated, simulated };
@@ -99,17 +110,24 @@ export const PitchStage: React.FC = () => {
   // ---- presenter actions
   const toggleSim = () => { setSimOn(!simulating); say(`Audience simulator ${simulating ? 'off' : 'on'}`); };
   const toggleBackup = () => {
-    const next: TransportChoice = live.transport === 'local' ? 'firebase' : 'local';
+    if (backup && !isFirebaseConfigured()) return say('Live mode needs Firebase set up first. Staying on offline backup.');
+    const next: TransportChoice = backup ? 'firebase' : 'local';
     setChoice(next);
     try { window.sessionStorage.setItem(TRANSPORT_KEY, next); } catch { /* ignore */ }
-    say(next === 'local' ? 'Offline backup on' : 'Switching to live transport (falls back to backup if Firebase is not configured)');
+    say(next === 'firebase' ? 'Going back to the live room' : bookings.length ? `Offline backup on, carrying on with ${bookings.length} household${bookings.length > 1 ? 's' : ''}` : 'Offline backup on');
   };
+  const toggleNames = () => {
+    setNamesOff(!namesOff);
+    try { window.sessionStorage.setItem(NAMES_KEY, namesOff ? '0' : '1'); } catch { /* ignore */ }
+    say(namesOff ? 'Accepted names are showing' : 'All names hidden');
+  };
+  const failed = () => say('That didn’t save. Check the connection and try again.');
   const fastForward = () => {
     const targets = liveRef.current.bookings.filter((b) => !b.simulated && stageIndex(b.stage) >= stageIndex('collected') && b.stage !== 'recycled');
     if (!targets.length) return say('No real bookings at "collected" or later to fast-forward');
     targets.forEach((b, i) => {
       FAST_FORWARD.slice(Math.max(0, stageIndex(b.stage) - stageIndex('collected'))).forEach((action, j) =>
-        window.setTimeout(() => void liveRef.current.act(b.id, action), i * 250 + j * 700)
+        window.setTimeout(() => liveRef.current.act(b.id, action).catch(failed), i * 250 + j * 700)
       );
     });
     say(`Fast-forwarding ${targets.length} journey${targets.length > 1 ? 's' : ''}`);
@@ -117,7 +135,7 @@ export const PitchStage: React.FC = () => {
   const openVerify = () => {
     const latest = [...bookings].filter((b) => stageIndex(b.stage) >= stageIndex('verified')).sort((a, b) => b.updatedAt - a.updatedAt)[0];
     if (!latest) return say('No verified journey yet');
-    window.open(verifyLiveUrl(room, latest.id), '_blank', 'noopener');
+    window.open(verifyLiveUrl(room, latest.id, backup), '_blank', 'noopener');
   };
   const toggleFullscreen = () => {
     try {
@@ -130,11 +148,14 @@ export const PitchStage: React.FC = () => {
     try { window.localStorage.setItem(ROOM_KEY, code); } catch { /* ignore */ }
     setRoom(code);
     setOverlay(null);
-    say(`New room ${code}`);
+    say(`New room ${code}. Scan the collector QR again (D).`);
   };
-  const resetRoom = () => { void live.reset(); setOverlay(null); say('Room cleared'); };
+  const resetRoom = () => {
+    setOverlay(null);
+    live.reset().then(() => say('Room cleared'), failed);
+  };
 
-  const actions = { sim: toggleSim, backup: toggleBackup, ff: fastForward, drive: () => setOverlay('drive'), verify: openVerify, newRoom: () => setOverlay('confirm-new'), reset: () => setOverlay('confirm-reset'), help: () => setOverlay('help'), fullscreen: toggleFullscreen };
+  const actions = { sim: toggleSim, backup: toggleBackup, names: toggleNames, ff: fastForward, drive: () => setOverlay('drive'), verify: openVerify, newRoom: () => setOverlay('confirm-new'), reset: () => setOverlay('confirm-reset'), help: () => setOverlay('help'), fullscreen: toggleFullscreen };
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
   const overlayRef = useRef(overlay);
@@ -162,6 +183,7 @@ export const PitchStage: React.FC = () => {
         case 's': return a.sim();
         case 'b': return a.backup();
         case 'f': return a.ff();
+        case 'h': return a.names();
         case 'd': return a.drive();
         case 'v': return a.verify();
         case 'n': return a.newRoom();
@@ -195,7 +217,7 @@ export const PitchStage: React.FC = () => {
             </div>
           </div>
           <div className="absolute inset-x-[3%] bottom-[11%] top-[13%] flex items-center justify-center">
-            <DhakaMap bookings={bookings} idle={empty} className="h-full w-full" />
+            <DhakaMap bookings={shown} idle={empty} className="h-full w-full" />
           </div>
           <ol className="absolute inset-x-[3%] bottom-[3%] z-10 flex items-end justify-between gap-2" aria-label="Journey stages">
             {STAGES.map((s, i) => (
@@ -219,13 +241,13 @@ export const PitchStage: React.FC = () => {
 
       {live.error && <div role="alert" className="absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full bg-[#F5BF55] px-4 py-1.5 text-[.85em] font-semibold text-[#0B1A15]">{live.error}</div>}
       {toast && (
-        <div key={toast.id} role="status" className="pointer-events-none absolute bottom-[9vh] left-1/2 z-40 rounded-full bg-[#F4F7EF] px-5 py-2 text-[.95em] font-semibold text-[#0B1A15]" style={{ animation: 'stage-toast 3.2s both' }}>
+        <div key={toast.id} role="status" className="pointer-events-none absolute bottom-[calc(5.5rem+var(--badge-space))] left-1/2 z-40 rounded-full bg-[#F4F7EF] px-5 py-2 text-[.95em] font-semibold text-[#0B1A15]" style={{ animation: 'stage-toast 3.2s both' }}>
           {toast.text}
         </div>
       )}
-      <ControlBar simulating={simulating} backup={live.transport === 'local'} counts={counts} actions={actions} />
+      <ControlBar simulating={simulating} backup={backup} namesOff={namesOff} counts={counts} actions={actions} />
       <span className="sr-only" aria-live="polite">{fullscreen ? 'Fullscreen' : ''}</span>
-      <Overlays kind={overlay} room={room} driveLink={driveUrl(room)} counts={counts} onClose={() => setOverlay(null)} onConfirmNew={newRoom} onConfirmReset={resetRoom} />
+      <Overlays kind={overlay} room={room} backup={backup} driveLink={backup ? backupDriveUrl(room) : driveUrl(room, ensureRoomKey(room))} counts={counts} onClose={() => setOverlay(null)} onConfirmNew={newRoom} onConfirmReset={resetRoom} />
     </main>
   );
 };

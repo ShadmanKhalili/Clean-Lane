@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AREA_IDS, advance, createLiveBooking, type AreaId, type LiveAction, type LiveBooking } from './model';
-import { createFirebaseTransport, createLocalTransport, isFirebaseConfigured, type LiveTransport } from './transport';
+import { AREA_IDS, advance, createLiveBooking, type AreaId, type HiddenNames, type LiveAction, type LiveBooking } from './model';
+import { ensureRoomKey, readRoomKey } from './roomKey';
+import { createFirebaseTransport, createLocalTransport, isFirebaseConfigured, mirrorToBackup, type LiveTransport, type RoomState } from './transport';
 import type { MaterialCategory } from '../types';
 
 export type TransportChoice = 'auto' | 'firebase' | 'local';
@@ -18,38 +19,70 @@ export const resolveTransport = (choice: TransportChoice = 'auto'): LiveTranspor
 
 export interface LiveRoom {
   bookings: LiveBooking[];
+  /** Bookings whose name the presenter has hidden from the big screen. */
+  hidden: HiddenNames;
   transport: LiveTransport['kind'];
   connected: boolean;
   error: string | null;
   book: (input: { name: string; area: AreaId; materials: MaterialCategory[]; simulated?: boolean }) => Promise<LiveBooking>;
+  /** Resolves to null when there was nothing to do, e.g. another phone already took this step. */
   act: (bookingId: string, action: LiveAction) => Promise<LiveBooking | null>;
+  setHidden: (bookingId: string, hidden: boolean) => Promise<void>;
   reset: () => Promise<void>;
 }
 
-export const useLiveRoom = (room: string | null, choice: TransportChoice = 'auto'): LiveRoom => {
+interface LiveRoomOptions {
+  /** The big screen: claims the room with its key and keeps the offline backup copy current. */
+  host?: boolean;
+}
+
+const EMPTY: RoomState = { bookings: [], hidden: {} };
+
+export const useLiveRoom = (room: string | null, choice: TransportChoice = 'auto', { host = false }: LiveRoomOptions = {}): LiveRoom => {
   const transport = useMemo(() => resolveTransport(choice), [choice]);
-  const [bookings, setBookings] = useState<LiveBooking[]>([]);
+  const [state, setState] = useState<RoomState>(EMPTY);
   const [connected, setConnected] = useState(transport.kind === 'local');
   const [error, setError] = useState<string | null>(null);
   const latest = useRef<LiveBooking[]>([]);
-  latest.current = bookings;
+  latest.current = state.bookings;
+  const shownRoom = useRef(room);
 
   useEffect(() => {
     if (!room) return;
+    let active = true;
     setError(null);
-    const offData = transport.subscribe(room, setBookings, (e) => setError(e.message));
+    if (shownRoom.current !== room) {
+      // Never leave the previous room's households on screen while the new one loads.
+      shownRoom.current = room;
+      setState(EMPTY);
+    }
+    const mirror = host && transport.kind === 'firebase';
+    if (host) {
+      transport.claim(room, ensureRoomKey(room)).catch(() => {
+        if (active) setError('This room could not be secured. Press N for a new room. If it happens again, publish the latest database rules.');
+      });
+    }
+    const offData = transport.subscribe(
+      room,
+      (next) => {
+        setState(next);
+        if (mirror) mirrorToBackup(room, next);
+      },
+      (e) => setError(e.message)
+    );
     const offConn = transport.watchConnection(setConnected);
     return () => {
+      active = false;
       offData();
       offConn();
     };
-  }, [room, transport]);
+  }, [room, transport, host]);
 
   const book = useCallback<LiveRoom['book']>(
     async (input) => {
       if (!room) throw new Error('No room');
       const b = createLiveBooking(input);
-      await transport.save(room, b);
+      await transport.create(room, b, readRoomKey(room));
       return b;
     },
     [room, transport]
@@ -62,17 +95,23 @@ export const useLiveRoom = (room: string | null, choice: TransportChoice = 'auto
       if (!current) return null;
       const next = advance(current, action);
       if (next === current) return null;
-      await transport.save(room, next);
-      return next;
+      return (await transport.advance(room, current, next, readRoomKey(room))) === 'saved' ? next : null;
+    },
+    [room, transport]
+  );
+
+  const setHidden = useCallback<LiveRoom['setHidden']>(
+    async (bookingId, hidden) => {
+      if (room) await transport.setHidden(room, bookingId, hidden, readRoomKey(room));
     },
     [room, transport]
   );
 
   const reset = useCallback(async () => {
-    if (room) await transport.reset(room);
+    if (room) await transport.reset(room, readRoomKey(room));
   }, [room, transport]);
 
-  return { bookings, transport: transport.kind, connected, error, book, act, reset };
+  return { ...state, transport: transport.kind, connected, error, book, act, setHidden, reset };
 };
 
 // ------------------------------------------------------------ simulator
@@ -105,7 +144,7 @@ export const useAudienceSimulator = (live: LiveRoom, enabled: boolean, intervalM
       const sims = bookings.filter((b) => b.simulated);
       const movable = sims.filter((b) => b.stage !== 'recycled');
       if (sims.length < 24 && (movable.length < 4 || Math.random() < 0.45)) {
-        void book({ name: pick(NAMES), area: pick(AREA_IDS), materials: pick(MATERIAL_MIXES), simulated: true });
+        book({ name: pick(NAMES), area: pick(AREA_IDS), materials: pick(MATERIAL_MIXES), simulated: true }).catch(() => {});
         return;
       }
       const b = pick(movable);
@@ -117,7 +156,7 @@ export const useAudienceSimulator = (live: LiveRoom, enabled: boolean, intervalM
         : b.stage === 'verified' ? { type: 'dispatch' }
         : b.stage === 'dispatched' ? { type: 'recycle' }
         : null;
-      if (step) void act(b.id, step);
+      if (step) act(b.id, step).catch(() => {});
     };
     const id = window.setInterval(tick, intervalMs);
     return () => window.clearInterval(id);

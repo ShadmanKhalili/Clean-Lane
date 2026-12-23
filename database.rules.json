@@ -2,50 +2,122 @@
   "rules": {
     ".read": false,
     ".write": false,
-    "rooms": {
+    "hosts": {
       "$room": {
         ".validate": "$room.matches(/^[A-HJ-NP-Z2-9]{4}$/)",
-        "bookings": {
-          ".read": true,
-          ".write": "!newData.exists()",
-          ".indexOn": ["createdAt"],
+        "key": {
+          ".write": "newData.exists() && (!data.exists() || data.val() === newData.val())",
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{20,64}$/)"
+        },
+        "proof": {
+          ".write": "newData.exists() && root.child('hosts/' + $room + '/key').exists()",
+          ".validate": "newData.isString() && newData.val().length <= 160 && newData.val().beginsWith(root.child('hosts/' + $room + '/key').val() + ':')"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "rooms": {
+      "$room": {
+        ".read": true,
+        ".validate": "$room.matches(/^[A-HJ-NP-Z2-9]{4}$/)",
+        "hidden": {
+          ".write": "!newData.exists() && newData.parent().parent().parent().child('hosts/' + $room + '/proof').val() !== root.child('hosts/' + $room + '/proof').val()",
           "$id": {
-            ".write": true,
-            ".validate": "$id.matches(/^LV-[A-HJ-NP-Z2-9]{6}$/) && newData.hasChildren(['id', 'name', 'area', 'x', 'y', 'materials', 'stage', 'createdAt', 'updatedAt', 'chain']) && newData.child('id').val() === $id",
-            "id": { ".validate": "newData.isString()" },
-            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
-            "area": { ".validate": "newData.val().matches(/^(uttara|mirpur|bashundhara|baridhara|gulshan|banani|mohakhali|tejgaon|dhanmondi|motijheel)$/)" },
-            "x": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
-            "y": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 130" },
-            "materials": {
-              "$i": { ".validate": "$i.matches(/^[0-5]$/) && newData.val().matches(/^(PET_BOTTLES|HDPE_RIGID|CARDBOARD_OCC|ALUMINUM_CANS|LDPE_FILM|TETRAPAK_BEVERAGE)$/)" }
-            },
-            "stage": { ".validate": "newData.val().matches(/^(booked|accepted|collected|verified|dispatched|recycled)$/)" },
-            "collector": { ".validate": "newData.isString() && newData.val().length <= 24" },
-            "weightKg": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 200" },
-            "hubWeightKg": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 200" },
-            "points": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000" },
-            "createdAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
-            "updatedAt": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
-            "simulated": { ".validate": "newData.isBoolean()" },
-            "chain": {
-              "$seq": {
-                ".validate": "$seq.matches(/^[0-9]$/) && newData.hasChildren(['seq', 'stage', 'at', 'actor', 'note', 'prevHash', 'hash'])",
-                "seq": { ".validate": "newData.isNumber()" },
-                "stage": { ".validate": "newData.isString() && newData.val().length <= 16" },
-                "at": { ".validate": "newData.isString() && newData.val().length <= 32" },
-                "actor": { ".validate": "newData.isString() && newData.val().length <= 48" },
-                "note": { ".validate": "newData.isString() && newData.val().length <= 96" },
-                "kg": { ".validate": "newData.isNumber()" },
-                "prevHash": { ".validate": "newData.isString() && newData.val().length === 64" },
-                "hash": { ".validate": "newData.isString() && newData.val().length === 64" },
-                "$other": { ".validate": false }
-              }
-            },
-            "$other": { ".validate": false }
+            ".write": "newData.parent().parent().parent().parent().child('hosts/' + $room + '/proof').val() !== root.child('hosts/' + $room + '/proof').val()",
+            ".validate": "$id.matches(/^LV-[A-HJ-NP-Z2-9]{6}$/) && newData.val() === true"
           }
         },
-        "$other": { ".validate": false }
+        "bookings": {
+          ".write": "!newData.exists() && newData.parent().parent().parent().child('hosts/' + $room + '/proof').val() !== root.child('hosts/' + $room + '/proof').val()",
+          "$id": {
+            ".write": "(!data.exists() && newData.exists() && root.child('hosts/' + $room + '/key').exists() && newData.child('stage').val() === 'booked' && newData.child('chain/0').exists() && !newData.child('chain/1').exists() && !newData.child('collector').exists() && !newData.child('weightKg').exists() && !newData.child('hubWeightKg').exists() && !newData.child('points').exists() && (!newData.child('simulated').exists() || newData.parent().parent().parent().parent().child('hosts/' + $room + '/proof').val() !== root.child('hosts/' + $room + '/proof').val())) || (data.exists() && newData.exists() && newData.parent().parent().parent().parent().child('hosts/' + $room + '/proof').val() !== root.child('hosts/' + $room + '/proof').val() && ((data.child('stage').val() === 'booked' && newData.child('stage').val() === 'accepted' && newData.child('chain/1').exists()) || (data.child('stage').val() === 'accepted' && newData.child('stage').val() === 'collected' && newData.child('chain/2').exists()) || (data.child('stage').val() === 'collected' && newData.child('stage').val() === 'verified' && newData.child('chain/3').exists()) || (data.child('stage').val() === 'verified' && newData.child('stage').val() === 'dispatched' && newData.child('chain/4').exists()) || (data.child('stage').val() === 'dispatched' && newData.child('stage').val() === 'recycled' && newData.child('chain/5').exists())) && (!data.child('chain/0').exists() || newData.child('chain/0').exists()) && (!data.child('chain/1').exists() || newData.child('chain/1').exists()) && (!data.child('chain/2').exists() || newData.child('chain/2').exists()) && (!data.child('chain/3').exists() || newData.child('chain/3').exists()) && (!data.child('chain/4').exists() || newData.child('chain/4').exists()) && (!data.child('weightKg').exists() || newData.child('weightKg').exists()) && (!data.child('hubWeightKg').exists() || newData.child('hubWeightKg').exists()) && (!data.child('points').exists() || newData.child('points').exists()) && (!data.child('collector').exists() || newData.child('collector').exists()))",
+            ".validate": "$id.matches(/^LV-[A-HJ-NP-Z2-9]{6}$/) && newData.hasChildren(['id', 'name', 'area', 'x', 'y', 'materials', 'stage', 'createdAt', 'updatedAt', 'chain']) && newData.child('id').val() === $id",
+            "id": {
+              ".validate": "newData.isString()"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24 && (!data.exists() || data.val() === newData.val())"
+            },
+            "area": {
+              ".validate": "newData.val().matches(/^(uttara|mirpur|bashundhara|baridhara|gulshan|banani|mohakhali|tejgaon|dhanmondi|motijheel)$/) && (!data.exists() || data.val() === newData.val())"
+            },
+            "x": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && (!data.exists() || data.val() === newData.val())"
+            },
+            "y": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 130 && (!data.exists() || data.val() === newData.val())"
+            },
+            "materials": {
+              "$i": {
+                ".validate": "$i.matches(/^[0-5]$/) && newData.val().matches(/^(PET_BOTTLES|HDPE_RIGID|CARDBOARD_OCC|ALUMINUM_CANS|LDPE_FILM|TETRAPAK_BEVERAGE)$/) && (!data.exists() || data.val() === newData.val())"
+              }
+            },
+            "stage": {
+              ".validate": "newData.val().matches(/^(booked|accepted|collected|verified|dispatched|recycled)$/)"
+            },
+            "collector": {
+              ".validate": "newData.isString() && newData.val().length <= 24 && (!data.exists() || data.val() === newData.val())"
+            },
+            "weightKg": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 200 && (!data.exists() || data.val() === newData.val())"
+            },
+            "hubWeightKg": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 200 && (!data.exists() || data.val() === newData.val())"
+            },
+            "points": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000 && (!data.exists() || data.val() === newData.val())"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 86400000 && (!data.exists() || data.val() === newData.val())"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 86400000"
+            },
+            "simulated": {
+              ".validate": "newData.isBoolean() && (!data.exists() || data.val() === newData.val())"
+            },
+            "chain": {
+              "$seq": {
+                ".validate": "newData.hasChildren(['seq', 'stage', 'at', 'actor', 'note', 'prevHash', 'hash']) && (($seq === '0' && newData.child('stage').val() === 'booked' && newData.child('prevHash').val() === '0000000000000000000000000000000000000000000000000000000000000000') || ($seq === '1' && newData.child('stage').val() === 'accepted' && newData.child('prevHash').val() === newData.parent().child('0/hash').val()) || ($seq === '2' && newData.child('stage').val() === 'collected' && newData.child('prevHash').val() === newData.parent().child('1/hash').val()) || ($seq === '3' && newData.child('stage').val() === 'verified' && newData.child('prevHash').val() === newData.parent().child('2/hash').val()) || ($seq === '4' && newData.child('stage').val() === 'dispatched' && newData.child('prevHash').val() === newData.parent().child('3/hash').val()) || ($seq === '5' && newData.child('stage').val() === 'recycled' && newData.child('prevHash').val() === newData.parent().child('4/hash').val()))",
+                "seq": {
+                  ".validate": "newData.isNumber() && newData.val() + '' === $seq && (!data.exists() || data.val() === newData.val())"
+                },
+                "stage": {
+                  ".validate": "newData.isString() && newData.val().length <= 16 && (!data.exists() || data.val() === newData.val())"
+                },
+                "at": {
+                  ".validate": "newData.isString() && newData.val().length <= 32 && (!data.exists() || data.val() === newData.val())"
+                },
+                "actor": {
+                  ".validate": "newData.isString() && newData.val().length <= 48 && (!data.exists() || data.val() === newData.val())"
+                },
+                "note": {
+                  ".validate": "newData.isString() && newData.val().length <= 96 && (!data.exists() || data.val() === newData.val())"
+                },
+                "kg": {
+                  ".validate": "newData.isNumber() && (!data.exists() || data.val() === newData.val())"
+                },
+                "prevHash": {
+                  ".validate": "newData.isString() && newData.val().length === 64 && (!data.exists() || data.val() === newData.val())"
+                },
+                "hash": {
+                  ".validate": "newData.isString() && newData.val().length === 64 && (!data.exists() || data.val() === newData.val())"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     }
   }

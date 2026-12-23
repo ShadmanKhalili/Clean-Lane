@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Expand, FastForward, HelpCircle, Radio, RefreshCw, RotateCcw, Smartphone, Sparkles, Waypoints } from 'lucide-react';
+import { Expand, EyeOff, FastForward, HelpCircle, Radio, RefreshCw, RotateCcw, Smartphone, Sparkles, Waypoints } from 'lucide-react';
 
 interface Props {
   simulating: boolean;
   backup: boolean;
+  namesOff: boolean;
   counts: { real: number; simulated: number };
   actions: {
-    sim: () => void; backup: () => void; ff: () => void; drive: () => void; verify: () => void;
+    sim: () => void; backup: () => void; names: () => void; ff: () => void; drive: () => void; verify: () => void;
     newRoom: () => void; reset: () => void; help: () => void; fullscreen: () => void;
   };
 }
@@ -21,13 +22,13 @@ const B: React.FC<{ label: string; k: string; onClick: () => void; on?: boolean;
     className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[.85em] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CBEA70] ${on ? 'bg-[#CBEA70] text-[#0B1A15]' : 'text-[#F4F7EF] hover:bg-[#F4F7EF]/10'}`}
   >
     {children}
-    <span className="hidden xl:inline">{label}</span>
+    <span className="hidden min-[1500px]:inline">{label}</span>
     <kbd className="rounded bg-black/25 px-1.5 text-[.8em] opacity-70">{k}</kbd>
   </button>
 );
 
 /** Small presenter bar: appears on mouse move, hides after 3 s idle (stays while it has focus). */
-export const ControlBar: React.FC<Props> = ({ simulating, backup, counts, actions }) => {
+export const ControlBar: React.FC<Props> = ({ simulating, backup, namesOff, counts, actions }) => {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     let t = 0;
@@ -54,6 +55,7 @@ export const ControlBar: React.FC<Props> = ({ simulating, backup, counts, action
       <div role="toolbar" aria-label="Presenter controls" className="flex flex-wrap items-center justify-center gap-0.5 rounded-full border border-[#F4F7EF]/15 bg-[#0B1A15]/90 p-1.5 shadow-2xl backdrop-blur">
         <B label="Simulator" k="S" on={simulating} onClick={actions.sim}><Sparkles size={16} /></B>
         <B label="Offline backup" k="B" on={backup} onClick={actions.backup}><Radio size={16} /></B>
+        <B label="Hide names" k="H" on={namesOff} onClick={actions.names}><EyeOff size={16} /></B>
         <B label="Fast-forward" k="F" onClick={actions.ff}><FastForward size={16} /></B>
         <B label="Collector phone" k="D" onClick={actions.drive}><Smartphone size={16} /></B>
         <B label="Journey" k="V" onClick={actions.verify}><Waypoints size={16} /></B>

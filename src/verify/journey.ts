@@ -295,7 +295,8 @@ export const buildLiveJourney = (b: LiveBooking): Journey => {
     kind: 'record',
     at: e.at,
     title: LIVE_TITLES[e.stage] ?? { en: e.note, bn: e.note },
-    who: e.actor,
+    // Public page, often on the big screen: the household's typed name is never shown (the seal still covers it).
+    who: e.stage === 'booked' ? 'Customer' : e.actor,
     where: where(e.stage),
     kg: e.kg,
     evidence: STAGE_INFO[e.stage]?.evidence,

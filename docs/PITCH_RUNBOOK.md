@@ -30,16 +30,19 @@ fallbacks and investor Q&A.
 
 ### T-minus 1 hour
 
+- [ ] **Before you plug in the projector:** open `/?pitch` on the laptop, press **D** and scan the
+      collector QR with the presenter phone. Anyone who scans that code can act as the
+      collector, so never show it to the room. If someone sees it, press **N** for a new
+      room and scan again.
 - [ ] Plug the laptop into the projector. Set the display to mirror or extend, as needed.
 - [ ] Open `/?pitch` on the projector. Confirm **Live** and that the map loads.
-- [ ] Open the presenter phone on `?drive=ROOM` (the room code is shown on the big screen).
+- [ ] Check the presenter phone says **Live**, shows the same room code, and does not say **View only**.
 - [ ] Turn on the hotspot and check the laptop can reach the site over it.
 - [ ] Clear any test bookings: press **R** to reset the room.
 
 ### T-minus 10 minutes
 
-- [ ] Press **D** on the big screen to show the collector-phone QR and join QR.
-- [ ] Scan the join QR with a colleague's phone. Confirm a pin drops.
+- [ ] Scan the join QR on the big screen with a colleague's phone. Confirm a pin drops.
 - [ ] Do one full dry run with the colleague's phone as the audience:
       book, accept, weigh, verify, and check the points screen on their phone.
 - [ ] Press **R** to reset the room. Confirm the map is empty.
@@ -64,7 +67,8 @@ its packaging was recycled, nobody can prove it."
 first name on it."
 
 **DO:** Point to the QR on screen. Let the audience scan and book. Each booking
-drops a pin on the map with the name.
+drops a pin on the map. It says **Guest** until you accept that pickup, so nothing
+appears on the projector before you have read it.
 
 **Check:** Pins appear on the map within a few seconds. If they don't, see the
 Wi-Fi fallback below.
@@ -75,7 +79,9 @@ Wi-Fi fallback below.
 
 **DO, in order, on the presenter phone:**
 
-1. Accept one audience booking. The audience phone shows **Collector on the way**.
+1. Read the name, then accept one audience booking. The name appears on the big screen
+   and the audience phone shows **Collector on the way**. If you don't like the name, tap
+   **Don't show this name** first.
 2. Enter a weight. The audience phone shows **Picked up & weighed**, the weight,
    and the equivalent in bottles (confirm the bottle figure on rehearsal day).
 3. Verify at the hub. The audience phone shows **Verified at hub scale** and the points.
@@ -133,7 +139,9 @@ Use the first one that fits. Practise each one once.
 | Problem | What to do |
 | --- | --- |
 | **Venue Wi-Fi fails** | Switch the laptop to the personal hotspot. Reload `/?pitch`. Confirm **Live**. |
-| **Firebase unreachable** | Press **B** to turn on offline backup. Press **S** to start the simulated audience. Say: "Let me show you a simulated room." Note: offline backup only syncs tabs in one browser on one device, so audience phones cannot join. |
+| **Firebase unreachable** | Press **B** to turn on offline backup. The households already on screen stay there, and the simulated audience starts by itself. Say: "We've lost the connection, so I'll carry on with a simulated room." Phones can't join the backup. To act as the collector, press **D** and open the collector window on the laptop. Pressing **B** again goes back to the live room; steps taken in the backup are not copied over. |
+| **Someone types something rude** | It never shows unless you accept it. If you already did, press **H** to hide all names at once, or tap **Hide this name** on the collector phone. |
+| **Two collector phones** | Both can be used. If both take the same step, the first one counts and the other says so. |
 | **Projector fails** | Run the collector and verify flow on the presenter phone. Hand the phone around the room. Narrate what each person sees. |
 | **Nobody joins** | Press **S** to start the simulated audience. Say: "The room is filling up. Here's what it looks like." |
 
@@ -145,11 +153,12 @@ After a fallback, press **R** to reset the room before you resume real bookings.
 | Key | Action |
 | --- | --- |
 | **S** | Toggle the audience simulator |
-| **B** | Toggle offline backup |
+| **B** | Switch to offline backup and back (keeps the households on screen) |
+| **H** | Hide or show all names |
 | **F** | Fast-forward real bookings through verify, dispatch and recycle |
-| **D** | Show the collector-phone QR and link |
+| **D** | Connect the collector phone (never in front of the audience) |
 | **V** | Open the journey of the latest verified booking |
-| **N** | New room |
+| **N** | New room (the collector phone must scan its QR again) |
 | **R** | Reset room (removes all bookings in the room) |
 | **Enter** | Fullscreen |
 | **Esc** | Close overlays |
@@ -180,10 +189,12 @@ records were not changed after the fact. It does not prove the original entry wa
 true. Trust in the original entry comes from who recorded it and how.
 
 **What stops someone from editing the records?**
-Today, the chain makes edits visible, and the database rules limit what can be
-written and where. In the demo, anyone with the room code can write to that room.
-A production system would need real sign-in, server-side writes and signed records
-from the scale and the collector devices.
+In the demo, the database refuses any change to a sealed record, even from the
+presenter. Only the presenter's phone can add the next step. Someone with the room
+code can only add their own new booking. The chain then makes any other edit visible.
+Someone with administrator access to the database could still change it, so a
+production system would need real sign-in, server-side writes and signed records from
+the scale and the collector devices.
 
 **How is the weight measured?**
 Doorstep weight comes from a portable scale, as the demo shows. Hub weight is
