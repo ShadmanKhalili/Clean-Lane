@@ -73,7 +73,7 @@ export const JoinScreen: React.FC<{ room: string }> = ({ room }) => {
       <ConnectionBanner connected={live.connected} error={live.error} lang={lang} />
 
       {mineId ? (
-        <main className="flex flex-1 flex-col gap-5 px-4 pb-8 pt-2">
+        <main className="flex flex-1 flex-col gap-5 px-4 pb-[calc(2rem+var(--badge-space))] pt-2">
           {mine ? (
             <>
               <div className="px-1">
@@ -109,7 +109,7 @@ export const JoinScreen: React.FC<{ room: string }> = ({ room }) => {
           )}
         </main>
       ) : (
-        <form onSubmit={submit} className="flex flex-1 flex-col gap-3 px-4 pb-5 pt-1">
+        <form onSubmit={submit} className="flex flex-1 flex-col gap-3 px-4 pb-[calc(1.25rem+var(--badge-space))] pt-1">
           <div className="px-1">
             <h1 className="font-display text-[30px] font-extrabold leading-[1.05]">
               {pick(lang, 'You’re a household in Dhaka 👋', 'আপনি এখন ঢাকার একটি পরিবার 👋')}

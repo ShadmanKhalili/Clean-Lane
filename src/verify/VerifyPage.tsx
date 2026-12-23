@@ -40,7 +40,7 @@ const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           ))}
         </div>
       </header>
-      <main className="max-w-6xl mx-auto px-4 sm:px-8 py-6 sm:py-10">{children}</main>
+      <main className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 sm:pt-10 pb-[calc(1.5rem+var(--badge-space))] sm:pb-[calc(2.5rem+var(--badge-space))]">{children}</main>
     </div>
   );
 };

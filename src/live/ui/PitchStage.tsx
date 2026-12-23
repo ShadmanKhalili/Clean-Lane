@@ -208,7 +208,7 @@ export const PitchStage: React.FC = () => {
         </section>
 
         {/* ---- right column */}
-        <aside className="flex min-h-0 min-w-0 flex-col gap-[1.8vh] border-l border-[#F4F7EF]/8 px-[3%] py-[3.5vh]" style={{ background: 'linear-gradient(180deg, rgba(5,13,10,.35), rgba(5,13,10,.1))' }}>
+        <aside className="flex min-h-0 min-w-0 flex-col gap-[1.8vh] border-l border-[#F4F7EF]/8 px-[3%] pt-[3.5vh] pb-[max(3.5vh,var(--badge-space))]" style={{ background: 'linear-gradient(180deg, rgba(5,13,10,.35), rgba(5,13,10,.1))' }}>
           <JoinPanel room={room} url={url} transport={live.transport} connected={live.connected} />
           <div className="h-px bg-[#F4F7EF]/10" />
           <LiveNumbers totals={totals} impact={impact} />
