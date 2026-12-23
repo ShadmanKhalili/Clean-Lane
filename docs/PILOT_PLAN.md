@@ -128,11 +128,6 @@ unpaid, or bags are left uncollected for more than two days.
 1. Bangla on the hub, recycler, operator, traceability and evidence screens.
 2. Installable app with an icon, which opens without a signal.
 3. Security headers on the site.
-4. The live pitch demo:
-   - Audience names go straight to the big screen. Add a way to hide one.
-   - Two phones acting on one booking overwrite each other. Use a transaction.
-   - Switching to offline backup starts from an empty map. Carry the bookings over.
-   - Anyone with the room code can rewrite a sealed record. Make records add-only.
 
 ## What only you can provide
 

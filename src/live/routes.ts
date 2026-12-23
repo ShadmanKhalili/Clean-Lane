@@ -33,6 +33,10 @@ export const readPitchRoute = (search: string = window.location.search): PitchRo
 
 const base = () => `${window.location.origin}${window.location.pathname}`;
 export const joinUrl = (room: string) => `${base()}?join=${room}`;
-export const driveUrl = (room: string) => `${base()}?drive=${room}`;
+/** The presenter key travels in the fragment, which browsers never send to a server. */
+export const driveUrl = (room: string, key: string) => `${base()}?drive=${room}#k=${key}`;
+/** Backup rooms live in this browser only, so the collector opens as a second window. */
+export const backupDriveUrl = (room: string) => `${base()}?drive=${room}&transport=local`;
 export const verifyLotUrl = (lotId: string) => `${base()}?verify=${encodeURIComponent(lotId)}`;
-export const verifyLiveUrl = (room: string, bookingId: string) => `${base()}?verify=live:${room}:${bookingId}`;
+export const verifyLiveUrl = (room: string, bookingId: string, backup = false) =>
+  `${base()}?verify=live:${room}:${bookingId}${backup ? '&transport=local' : ''}`;

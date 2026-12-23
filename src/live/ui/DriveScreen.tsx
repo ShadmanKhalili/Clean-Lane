@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { MaterialGlyph } from '../../design/materials';
 import { AREAS, STAGE_INFO, type LiveAction, type LiveBooking, type LiveStage } from '../model';
+import { adoptRoomKeyFromUrl } from '../roomKey';
 import { useLiveRoom } from '../useLiveRoom';
 import { WeighSheet } from './phone/WeighSheet';
 import { ConnectionBanner, LangToggle, PhoneStyles, fmtNum, pick, readStore, writeStore, PAPER, type Lang } from './phone/shared';
@@ -29,7 +30,7 @@ const ActionButton: React.FC<{ label: string; onRun: () => Promise<unknown> | vo
     if (state !== 'idle') return;
     setState('busy');
     try {
-      await onRun();
+      if ((await onRun()) === null) return setState('idle'); // nothing was done
       setState('ok');
       window.setTimeout(() => setState('idle'), 700);
     } catch {
@@ -51,9 +52,39 @@ const ActionButton: React.FC<{ label: string; onRun: () => Promise<unknown> | vo
   );
 };
 
+/** Presenter control over what the audience typed: hides or shows one name on the big screen. */
+const NameToggle: React.FC<{ booking: LiveBooking; hidden: boolean; lang: Lang; onToggle: (b: LiveBooking) => void; compact?: boolean }> = ({ booking: b, hidden, lang, onToggle, compact }) => {
+  const label = hidden
+    ? pick(lang, 'Name hidden · Show it', 'নাম লুকানো · দেখান')
+    : b.stage === 'booked'
+      ? pick(lang, 'Don’t show this name', 'এই নাম দেখাবেন না')
+      : pick(lang, 'Hide this name', 'এই নাম লুকান');
+  return (
+    <button
+      type="button"
+      aria-pressed={hidden}
+      aria-label={`${label}: ${b.name}`}
+      onClick={() => onToggle(b)}
+      className={`h-12 rounded-2xl text-sm font-bold ${FOCUS} ${compact ? 'shrink-0 px-2 underline' : 'mt-1 w-full'} ${hidden ? 'text-[#9B1C1C]' : 'text-[#124B3A]/70'}`}
+    >
+      {compact ? (hidden ? pick(lang, 'Show name', 'নাম দেখান') : pick(lang, 'Hide name', 'নাম লুকান')) : label}
+    </button>
+  );
+};
+
 export const DriveScreen: React.FC<{ room: string }> = ({ room }) => {
   const { lang, setLang } = useApp();
+  // Read the key before the first render's subscriptions, and take it out of the address bar.
+  const [roomKey] = useState(() => adoptRoomKeyFromUrl(room));
   const live = useLiveRoom(room);
+  const locked = live.transport === 'firebase' && !roomKey;
+  const [notice, setNotice] = useState<{ id: number; text: string } | null>(null);
+  const tell = (en: string, bn: string) => setNotice({ id: Date.now(), text: pick(lang, en, bn) });
+  useEffect(() => {
+    if (!notice) return;
+    const id = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
   const [collector, setCollector] = useState(() => readStore(COLLECTOR_KEY) || 'Tariq');
   const [editing, setEditing] = useState(false);
   const [showSim, setShowSim] = useState(false);
@@ -76,6 +107,14 @@ export const DriveScreen: React.FC<{ room: string }> = ({ room }) => {
     };
   }, [live.bookings, showSim]);
 
+  const act = async (b: LiveBooking, action: LiveAction) => {
+    const result = await live.act(b.id, action);
+    if (!result) tell(`Another phone already did this step for ${b.name}.`, `${b.name}-এর এই ধাপটি অন্য ফোন থেকে হয়ে গেছে।`);
+    return result;
+  };
+  const didNotSave = () => tell('That didn’t save. Scan the collector QR on the big screen again.', 'সেভ হয়নি। বড় পর্দার সংগ্রাহক QR আবার স্ক্যান করুন।');
+  const toggleName = (b: LiveBooking) => live.setHidden(b.id, !live.hidden[b.id]).catch(didNotSave);
+
   const run = (b: LiveBooking) => {
     const actions: Partial<Record<LiveStage, LiveAction>> = {
       booked: { type: 'accept', collector },
@@ -84,7 +123,11 @@ export const DriveScreen: React.FC<{ room: string }> = ({ room }) => {
       dispatched: { type: 'recycle' }
     };
     const a = actions[b.stage];
-    return a ? live.act(b.id, a) : undefined;
+    if (!a) return undefined;
+    return act(b, a).catch((e) => {
+      didNotSave();
+      throw e;
+    });
   };
 
   return (
@@ -137,6 +180,22 @@ export const DriveScreen: React.FC<{ room: string }> = ({ room }) => {
         <ConnectionBanner connected={live.connected} error={live.error} lang={lang} />
       </div>
 
+      {locked && (
+        <div role="alert" className="mx-4 mb-3 rounded-2xl bg-[#FFF3D6] px-4 py-3 text-sm font-semibold text-[#7A5200]">
+          {pick(
+            lang,
+            'View only. To act as the collector, press D on the big screen and scan that QR code with this phone.',
+            'শুধু দেখা যাবে। সংগ্রাহক হিসেবে কাজ করতে বড় পর্দায় D চাপুন, তারপর এই ফোন দিয়ে QR কোড স্ক্যান করুন।'
+          )}
+        </div>
+      )}
+
+      {notice && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--badge-space))] z-40 flex justify-center px-4">
+          <p key={notice.id} role="status" className="cl-rise max-w-[448px] rounded-2xl bg-[#0B1A15] px-4 py-3 text-center text-sm font-semibold text-white shadow-xl">{notice.text}</p>
+        </div>
+      )}
+
       <main className="flex flex-1 flex-col gap-3 px-4 pb-[calc(2.5rem+var(--badge-space))]">
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-extrabold">
@@ -171,6 +230,7 @@ export const DriveScreen: React.FC<{ room: string }> = ({ room }) => {
               <span className="rounded-md bg-[#124B3A]/8 px-1.5 py-0.5 font-mono text-[10px] text-[#124B3A]/60" title="Evidence level">{STAGE_INFO[b.stage].evidence}</span>
               {b.weightKg !== undefined && <span className="text-[#124B3A]/70">{fmtNum(b.hubWeightKg ?? b.weightKg, lang, 1)} {pick(lang, 'kg', 'কেজি')}</span>}
             </p>
+            {!locked && (
             <div className="mt-3">
               {b.stage === 'accepted' ? (
                 <button type="button" onClick={() => setWeighing(b)} className={`flex h-16 w-full items-center justify-center rounded-2xl bg-[#124B3A] text-lg font-extrabold text-white active:scale-[.98] ${FOCUS}`}>
@@ -179,7 +239,9 @@ export const DriveScreen: React.FC<{ room: string }> = ({ room }) => {
               ) : NEXT_LABEL[b.stage] ? (
                 <ActionButton lang={lang} label={pick(lang, NEXT_LABEL[b.stage]!.en, NEXT_LABEL[b.stage]!.bn)} onRun={() => run(b)} />
               ) : null}
+              {!b.simulated && <NameToggle booking={b} hidden={!!live.hidden[b.id]} lang={lang} onToggle={toggleName} />}
             </div>
+            )}
           </article>
         ))}
 
@@ -191,6 +253,7 @@ export const DriveScreen: React.FC<{ room: string }> = ({ room }) => {
                 <li key={b.id} className="flex items-center gap-3 px-4 py-3 text-sm font-semibold">
                   <span className="grid h-6 w-6 place-items-center rounded-full bg-[#124B3A] text-white"><Check /></span>
                   <span className="min-w-0 flex-1 truncate">{b.name} · {pick(lang, AREAS[b.area].en, AREAS[b.area].bn)}</span>
+                  {!locked && !b.simulated && <NameToggle booking={b} hidden={!!live.hidden[b.id]} lang={lang} onToggle={toggleName} compact />}
                   <span className="text-[#124B3A]/60">+{fmtNum(b.points ?? 0, lang)}</span>
                 </li>
               ))}
@@ -205,7 +268,7 @@ export const DriveScreen: React.FC<{ room: string }> = ({ room }) => {
           who={weighing.name}
           onCancel={() => setWeighing(null)}
           onConfirm={async (kg) => {
-            await live.act(weighing.id, { type: 'collect', weightKg: kg });
+            await act(weighing, { type: 'collect', weightKg: kg });
             setWeighing(null);
           }}
         />

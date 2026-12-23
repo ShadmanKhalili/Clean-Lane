@@ -5,9 +5,10 @@ export type OverlayKind = null | 'help' | 'drive' | 'confirm-new' | 'confirm-res
 
 export const SHORTCUTS: [string, string][] = [
   ['S', 'Toggle audience simulator'],
-  ['B', 'Toggle offline backup transport'],
+  ['B', 'Switch to offline backup (keeps the households on screen)'],
+  ['H', 'Hide or show all names'],
   ['F', 'Fast-forward real bookings to recycled'],
-  ['D', 'Show collector-phone QR'],
+  ['D', 'Connect the collector phone (before the audience arrives)'],
   ['V', 'Open latest verified journey'],
   ['N', 'New room'],
   ['R', 'Reset this room’s bookings'],
@@ -48,6 +49,7 @@ const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { primary?: 
 interface Props {
   kind: OverlayKind;
   room: string;
+  backup: boolean;
   driveLink: string;
   counts: { real: number; simulated: number };
   onClose: () => void;
@@ -55,7 +57,7 @@ interface Props {
   onConfirmReset: () => void;
 }
 
-export const Overlays: React.FC<Props> = ({ kind, room, driveLink, counts, onClose, onConfirmNew, onConfirmReset }) => {
+export const Overlays: React.FC<Props> = ({ kind, room, backup, driveLink, counts, onClose, onConfirmNew, onConfirmReset }) => {
   if (!kind) return null;
   if (kind === 'help')
     return (
@@ -74,6 +76,16 @@ export const Overlays: React.FC<Props> = ({ kind, room, driveLink, counts, onClo
         <div className="mt-[1.2em] text-right"><Btn primary onClick={onClose}>Close</Btn></div>
       </Shell>
     );
+  if (kind === 'drive' && backup)
+    return (
+      <Shell title="Collector window" onClose={onClose}>
+        <p className="mt-[.8em] text-[1.05em] text-[#F4F7EF]/80">Phones can{'’'}t join the offline backup. Open the collector in a second window on this laptop instead.</p>
+        <div className="mt-[1.4em] flex justify-end gap-[.8em]">
+          <Btn onClick={onClose}>Cancel</Btn>
+          <Btn primary data-autofocus onClick={() => { window.open(driveLink, '_blank', 'noopener'); onClose(); }}>Open collector window</Btn>
+        </div>
+      </Shell>
+    );
   if (kind === 'drive')
     return (
       <Shell title="Collector phone" onClose={onClose} wide>
@@ -81,7 +93,7 @@ export const Overlays: React.FC<Props> = ({ kind, room, driveLink, counts, onClo
           <QrCode url={driveLink} size="min(46vh, 340px)" label="QR code for the collector phone" />
           <div className="min-w-0">
             <p className="text-[1.1em] text-[#F4F7EF]/85">Scan with the presenter{'’'}s phone to accept, weigh and verify real bookings.</p>
-            <p className="mt-[.8em] break-all text-[.9em] text-[#CBEA70]">{driveLink}</p>
+            <p className="mt-[.8em] rounded-xl bg-[#F5BF55]/10 p-[.8em] text-[.95em] font-semibold text-[#F5BF55]">Don{'’'}t show this to the audience. Anyone who scans it can act as the collector. If that happens, press N for a new room.</p>
             <div className="mt-[1.4em]"><Btn primary onClick={onClose}>Done</Btn></div>
           </div>
         </div>
@@ -91,7 +103,7 @@ export const Overlays: React.FC<Props> = ({ kind, room, driveLink, counts, onClo
   return (
     <Shell title={isNew ? 'Start a new room?' : 'Reset this room?'} onClose={onClose}>
       <p className="mt-[.8em] text-[1.05em] text-[#F4F7EF]/80">
-        {isNew ? 'A new code and QR are generated. Phones in the old room stop appearing on this screen.' : `All bookings in room ${room} are cleared for everyone. This can’t be undone.`}
+        {isNew ? 'A new code and QR are generated. Phones in the old room stop appearing on this screen, and the collector phone must scan its QR again.' : `All bookings in room ${room} are cleared for everyone. This can’t be undone.`}
       </p>
       <div className="mt-[1.4em] flex justify-end gap-[.8em]">
         <Btn onClick={onClose}>Cancel</Btn>

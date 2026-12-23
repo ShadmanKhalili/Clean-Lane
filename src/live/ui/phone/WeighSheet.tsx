@@ -8,6 +8,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'] as c
 export const WeighSheet: React.FC<{ lang: Lang; who: string; onCancel: () => void; onConfirm: (kg: number) => Promise<void> }> = ({ lang, who, onCancel, onConfirm }) => {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const kg = text === '' || text === '.' ? 0 : Number(text);
   const valid = kg > 0 && kg <= 200;
@@ -28,8 +29,11 @@ export const WeighSheet: React.FC<{ lang: Lang; who: string; onCancel: () => voi
   const confirm = async () => {
     if (!valid || busy) return;
     setBusy(true);
+    setFailed(false);
     try {
       await onConfirm(kg);
+    } catch {
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -98,6 +102,11 @@ export const WeighSheet: React.FC<{ lang: Lang; who: string; onCancel: () => voi
             </button>
           ))}
         </div>
+        {failed && (
+          <p role="alert" className="mt-3 text-center text-sm font-semibold text-[#9B1C1C]">
+            {pick(lang, 'That didn’t save. Please try again.', 'সেভ হয়নি। আবার চেষ্টা করুন।')}
+          </p>
+        )}
         <button
           type="button"
           disabled={!valid || busy}

@@ -129,7 +129,11 @@ export const JoinScreen: React.FC<{ room: string }> = ({ room }) => {
               onChange={(e) => setName(e.target.value)}
               placeholder={pick(lang, 'Your first name', 'আপনার নাম')}
               className="h-14 w-full rounded-2xl border-2 border-[#124B3A]/15 bg-white px-4 text-lg font-semibold placeholder:font-medium placeholder:text-[#124B3A]/35 focus:border-[#124B3A] focus:outline-none"
+              aria-describedby="cl-name-hint"
             />
+            <p id="cl-name-hint" className="mt-1 px-1 text-xs font-medium text-[#124B3A]/65">
+              {pick(lang, 'Shown on the big screen once the collector accepts.', 'সংগ্রাহক গ্রহণ করলে নামটি বড় পর্দায় দেখা যাবে।')}
+            </p>
           </div>
 
           <fieldset>

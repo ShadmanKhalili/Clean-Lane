@@ -114,7 +114,7 @@ export const createLiveBooking = (
 ): LiveBooking => {
   const a = AREAS[input.area];
   const jitter = () => (Math.random() - 0.5) * 7;
-  const name = input.name.trim().slice(0, 24) || 'Guest';
+  const name = input.name.trim().slice(0, 24) || GUEST;
   const b: LiveBooking = {
     id: `LV-${randomId()}`,
     name,
@@ -189,9 +189,35 @@ export const normaliseBooking = (raw: unknown): LiveBooking | null => {
   const r = raw as Record<string, unknown>;
   if (typeof r.id !== 'string' || typeof r.stage !== 'string' || !(STAGES as readonly string[]).includes(r.stage)) return null;
   const toArray = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : v && typeof v === 'object' ? (Object.values(v) as T[]) : []);
-  const chain = toArray<LiveChainEvent>(r.chain).filter(Boolean).sort((a, b) => a.seq - b.seq);
-  return { ...(r as unknown as LiveBooking), materials: toArray<MaterialCategory>(r.materials), chain };
+  // One malformed record must never take down the big screen, so anything the screens rely on is checked here.
+  if (typeof r.name !== 'string' || typeof r.area !== 'string' || !Object.hasOwn(AREAS, r.area)) return null;
+  if (![r.x, r.y, r.createdAt, r.updatedAt].every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+  const materials = toArray<MaterialCategory>(r.materials).filter((m) => KNOWN_MATERIALS.includes(m));
+  if (!materials.length) return null;
+  const chain = toArray<LiveChainEvent>(r.chain)
+    .filter((e) => e && typeof e === 'object' && (STAGES as readonly string[]).includes(e.stage))
+    .sort((a, b) => a.seq - b.seq);
+  return { ...(r as unknown as LiveBooking), materials, chain };
 };
+
+const KNOWN_MATERIALS: MaterialCategory[] = ['PET_BOTTLES', 'HDPE_RIGID', 'CARDBOARD_OCC', 'ALUMINUM_CANS', 'LDPE_FILM', 'TETRAPAK_BEVERAGE'];
+
+// ------------------------------------------------------------ names on the big screen
+
+/** Booking ids whose name the presenter has hidden. */
+export type HiddenNames = Record<string, true>;
+
+export const GUEST = 'Guest';
+
+/**
+ * What the big screen may show. A name typed by the audience stays "Guest" until
+ * the presenter accepts that pickup, so nothing unread is ever projected.
+ */
+export const forBigScreen = (bookings: LiveBooking[], hidden: HiddenNames, hideAll = false): LiveBooking[] =>
+  bookings.map((b) => {
+    const show = !hideAll && !hidden[b.id] && (b.simulated || b.stage !== 'booked');
+    return show ? b : { ...b, name: GUEST };
+  });
 
 export interface RoomTotals {
   households: number;

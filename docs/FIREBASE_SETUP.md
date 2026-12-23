@@ -39,15 +39,22 @@ The rules live in `database.rules.json` in this repository.
 2. In the Realtime Database page, open the **Rules** tab, replace the contents
    with the copied text, and click **Publish**.
 
+**Publish them again whenever `database.rules.json` changes.** With older rules, the
+big screen says "This room could not be secured".
+
 What the rules do:
 
-- Only `rooms/{4-character code}/bookings` can be read or written. Every other
-  path is refused.
-- Each booking must match a strict shape (allowed areas, materials, stages and a
-  hash chain). Anything that does not match is refused.
+- **The audience** (anyone with the room code) can read the room and add a new booking.
+  Nothing else.
+- **The presenter** can move a booking to its next step, hide a name and clear the room.
+  The big screen creates a secret room key, and the collector phone gets it from the QR
+  code behind the **D** key. The rules check the key; nobody can read it back.
+- **Nobody** can change a sealed record or skip a step, not even with the key. Each step
+  is accepted once, so two phones can't overwrite each other.
+- Each booking must match a strict shape (allowed areas, materials and stages).
 
-There is no login, so the room code is the only barrier. That is fine for a
-pitch. It is not fine for production.
+There is no login. That is fine for a pitch, but not for production: anyone in the room
+can read the names people typed, and can add as many bookings as they like.
 
 ## 4. Copy the web app config
 
@@ -104,8 +111,7 @@ easy to move between accounts.
 ## 7. Check that it works
 
 1. Open `https://<your-site>/?pitch`. The badge should say **Live**, not
-   **Offline backup**. (The big-screen badge is still being built. If you do not
-   see it yet, check the browser console for Firebase errors instead.)
+   **Offline backup**.
 2. Open a join link on a phone using **mobile data**, not venue Wi-Fi. The link
    looks like `https://<your-site>/?join=ROOM`. Add a booking and confirm it
    appears on the big screen.
@@ -130,9 +136,9 @@ rules, so you can test without touching the real database.
    npm run test:firebase
    ```
 
-   The tests check that a booking syncs through the whole journey and that bad
-   writes are refused. The emulator applies the rules to the namespace
-   `demo-cleanlane-default-rtdb`.
+   The tests check the whole journey, two phones acting at once, and that someone
+   with only the room code cannot change or delete anything. The emulator applies the
+   rules to the namespace `demo-cleanlane-default-rtdb`.
 
 If the emulator fails to start, read the error. The database emulator has needed
 extra local software in the past.
@@ -146,7 +152,7 @@ To point the app itself at the emulator, set `VITE_FIREBASE_EMULATOR_HOST` to
 
 - **Clear the room data (optional):** in the Realtime Database **Data** tab,
   open `rooms` and delete the room. Or press **R** on the big screen before you
-  close it (planned, see the runbook).
+  close it.
 - **Lock the rules (optional):** replace the rules with `{ "rules": { ".read": false, ".write": false } }`
   and publish. The live demo will stop working until you restore the rules.
 
