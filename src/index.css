@@ -5,6 +5,14 @@
   --font-bangla: 'Hind Siliguri', 'Noto Sans Bengali', sans-serif;
 }
 
+/*
+ * Netlify's free plan pins a "Powered by Netlify" badge to the bottom-right corner,
+ * above everything else. Anything pinned to the bottom adds this space so its
+ * buttons stay tappable. It is zero wherever the badge is absent.
+ */
+:root { --badge-space: 0px; }
+:root:has(#nl-badge-frame) { --badge-space: 64px; }
+
 @layer base {
   :root {
     --color-signature: #25345C;

@@ -135,7 +135,7 @@ const MainContent: React.FC = () => {
       </a>
 
       {/* Toast — announced to screen readers */}
-      <div aria-live="polite" role="status" className="fixed bottom-24 md:bottom-6 right-4 md:right-6 left-4 md:left-auto z-[80] flex justify-end pointer-events-none">
+      <div aria-live="polite" role="status" className="fixed bottom-[calc(6rem+var(--badge-space))] md:bottom-[calc(1.5rem+var(--badge-space))] right-4 md:right-6 left-4 md:left-auto z-[80] flex justify-end pointer-events-none">
         {activeToast && (
           <div className="animate-fade-in max-w-sm bg-[#172521] text-white text-xs px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 border border-[#25345C] pointer-events-auto">
             <CheckCircle2 className="w-4 h-4 text-[#C9F1DC] shrink-0" aria-hidden="true" />
@@ -154,7 +154,7 @@ const MainContent: React.FC = () => {
       </main>
 
       {/* Bottom padding on mobile customer views so the fixed tab bar never covers the footer. */}
-      <footer className={`bg-white border-t border-[#EDE4D8] mt-12 py-8 text-xs text-[#53616D] ${isCustomerRole(role) ? 'pb-24 md:pb-8' : ''}`}>
+      <footer className={`bg-white border-t border-[#EDE4D8] mt-12 pt-8 text-xs text-[#53616D] ${isCustomerRole(role) ? 'pb-[calc(6rem+var(--badge-space))] md:pb-[calc(2rem+var(--badge-space))]' : 'pb-[calc(2rem+var(--badge-space))]'}`}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-center sm:text-left">
             <span className="font-bold text-[#202B38] tracking-tight">Clean Lane</span>

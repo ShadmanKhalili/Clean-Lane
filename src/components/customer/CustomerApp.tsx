@@ -607,7 +607,7 @@ export const CustomerApp: React.FC<CustomerAppProps> = ({ initialTab = 'home', o
       )}
 
       {/* ================= MOBILE NAV ================= */}
-      <nav aria-label={en ? 'Main navigation' : 'প্রধান নেভিগেশন'} className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[#124B3A]/10 bg-white/95 px-6 py-2 shadow-lg backdrop-blur-md md:hidden">
+      <nav aria-label={en ? 'Main navigation' : 'প্রধান নেভিগেশন'} className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[#124B3A]/10 bg-white/95 px-6 pt-2 pb-[calc(0.5rem+var(--badge-space))] shadow-lg backdrop-blur-md md:hidden">
         {([
           { id: 'home', label: t.home, Icon: Home },
           { id: 'rewards', label: t.rewards, Icon: Gift },

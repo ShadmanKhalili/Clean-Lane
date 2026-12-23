@@ -49,7 +49,7 @@ export const ControlBar: React.FC<Props> = ({ simulating, backup, counts, action
   }, []);
   return (
     <div
-      className={`group fixed inset-x-0 bottom-3 z-40 flex justify-center px-4 transition-opacity duration-300 focus-within:opacity-100 focus-within:pointer-events-auto ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+      className={`group fixed inset-x-0 bottom-[calc(0.75rem+var(--badge-space))] z-40 flex justify-center px-4 transition-opacity duration-300 focus-within:opacity-100 focus-within:pointer-events-auto ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
     >
       <div role="toolbar" aria-label="Presenter controls" className="flex flex-wrap items-center justify-center gap-0.5 rounded-full border border-[#F4F7EF]/15 bg-[#0B1A15]/90 p-1.5 shadow-2xl backdrop-blur">
         <B label="Simulator" k="S" on={simulating} onClick={actions.sim}><Sparkles size={16} /></B>

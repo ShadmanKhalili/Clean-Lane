@@ -44,7 +44,7 @@ export const COLLECTOR_CSS = `
 .cf-root[data-sun="1"] .cf-thumb{border:3px solid #000;background:#fff;color:#000}
 .cf-root[data-sun="1"] .cf-track .cf-fill{background:#fff;opacity:.3}
 .cf-sheet-bg{position:fixed;inset:0;z-index:70;display:flex;align-items:flex-end;background:rgba(0,0,0,.5)}
-.cf-sheet{width:100%;max-width:520px;margin:0 auto;max-height:100dvh;overflow-y:auto;background:var(--bg);color:var(--ink);border-radius:32px 32px 0 0;padding:12px 16px 20px;animation:cf-slide .28s cubic-bezier(.2,.8,.2,1) both}
+.cf-sheet{width:100%;max-width:520px;margin:0 auto;max-height:100dvh;overflow-y:auto;background:var(--bg);color:var(--ink);border-radius:32px 32px 0 0;padding:12px 16px calc(20px + var(--badge-space));animation:cf-slide .28s cubic-bezier(.2,.8,.2,1) both}
 .cf-root[data-sun="1"] .cf-sheet{border-top:4px solid #000}
 .cf-key{display:grid;place-items:center;height:60px;border-radius:18px;background:var(--card);border:max(var(--bw),1px) solid var(--line);font-size:1.75em;font-weight:800;cursor:pointer;touch-action:manipulation;color:var(--ink)}
 .cf-key:active{background:var(--acc);transform:scale(.97)}
@@ -169,7 +169,7 @@ export const SwipeToComplete: React.FC<{
 /* ------------------------------------------------------------------ */
 /* Bottom sheet                                                         */
 /* ------------------------------------------------------------------ */
-export const Sheet: React.FC<{ label: string; onClose: () => void; children: React.ReactNode }> = ({ label, onClose, children }) => {
+export const Sheet: React.FC<{ label: string; onClose: () => void; children: React.ReactNode; /** The sheet ends in its own sticky save area, which carries the bottom spacing. */ stickyFooter?: boolean }> = ({ label, onClose, children, stickyFooter = false }) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -193,7 +193,7 @@ export const Sheet: React.FC<{ label: string; onClose: () => void; children: Rea
   };
   return (
     <div className="cf-sheet-bg" onClick={onClose}>
-      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} className="cf-sheet outline-none" onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} className="cf-sheet outline-none" style={stickyFooter ? { paddingBottom: 0, scrollPaddingBottom: 'calc(170px + var(--badge-space))' } : undefined} onClick={(e) => e.stopPropagation()} onKeyDown={onKey}>
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full" style={{ background: 'var(--line)' }} aria-hidden="true" />
         {children}
       </div>
@@ -271,7 +271,7 @@ export const WeighPad: React.FC<{
   const name = (m: MaterialCategory) => pick(lang, MATERIALS[m].en, MATERIALS[m].bn);
 
   return (
-    <Sheet label={pick(lang, `Weigh the bag at ${who}`, `${who} — ব্যাগ ওজন করুন`)} onClose={onCancel}>
+    <Sheet label={pick(lang, `Weigh the bag at ${who}`, `${who} — ব্যাগ ওজন করুন`)} onClose={onCancel} stickyFooter>
       <div onKeyDown={onKeyDown}>
         <div className="flex items-center justify-between gap-2">
           <p className="min-w-0 truncate text-[1.05em] font-extrabold">{pick(lang, 'Weigh', 'ওজন')} · {who}</p>
@@ -398,7 +398,7 @@ export const WeighPad: React.FC<{
           </div>
         )}
 
-        <div className="sticky bottom-0 -mx-4 -mb-5 px-4 pb-5" style={{ background: 'var(--bg)' }}>
+        <div className="sticky bottom-0 -mx-4 px-4 pb-[calc(20px+var(--badge-space))]" style={{ background: 'var(--bg)' }}>
         {nextMaterial ? (
           <>
             <button type="button" onClick={() => setMaterial(nextMaterial)} className="cf-btn cf-btn-primary mt-3 !min-h-[64px] w-full !text-[1.1em]" data-testid="weigh-next">

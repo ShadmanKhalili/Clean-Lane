@@ -147,8 +147,8 @@ export const Modal: React.FC<ModalProps> = ({
         tabIndex={-1}
         className={`relative bg-white text-[#202B38] shadow-2xl outline-none flex flex-col ${
           isDrawer
-            ? 'h-full w-full max-w-md border-l border-[#EDE4D8]'
-            : `w-full ${SIZE[size]} max-h-[92vh] rounded-t-3xl sm:rounded-3xl border border-[#EDE4D8]`
+            ? 'h-full w-full max-w-md border-l border-[#EDE4D8] pb-[var(--badge-space)]'
+            : `w-full ${SIZE[size]} max-h-[92vh] sm:max-h-[min(92vh,calc(100vh-2*var(--badge-space)))] pb-[var(--badge-space)] sm:pb-0 rounded-t-3xl sm:rounded-3xl border border-[#EDE4D8]`
         } ${className}`}
       >
         {(title || !hideCloseButton) && (

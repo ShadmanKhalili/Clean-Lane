@@ -137,7 +137,7 @@ export const DriveScreen: React.FC<{ room: string }> = ({ room }) => {
         <ConnectionBanner connected={live.connected} error={live.error} lang={lang} />
       </div>
 
-      <main className="flex flex-1 flex-col gap-3 px-4 pb-10">
+      <main className="flex flex-1 flex-col gap-3 px-4 pb-[calc(2.5rem+var(--badge-space))]">
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-extrabold">
             {pick(lang, 'To do', 'করণীয়')} <span className="text-[#124B3A]/50">{fmtNum(open.length, lang)}</span>

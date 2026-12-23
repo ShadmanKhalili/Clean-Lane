@@ -52,7 +52,7 @@ export const WeighSheet: React.FC<{ lang: Lang; who: string; onCancel: () => voi
         aria-label={pick(lang, `Weigh the bag for ${who}`, `${who}-এর ব্যাগ ওজন করুন`)}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
-        className="mx-auto w-full max-w-[480px] rounded-t-[32px] bg-[#FAF9F5] px-4 pb-6 pt-3 shadow-2xl outline-none"
+        className="mx-auto w-full max-h-[100dvh] max-w-[480px] overflow-y-auto rounded-t-[32px] bg-[#FAF9F5] px-4 pb-[calc(1.5rem+var(--badge-space))] pt-3 shadow-2xl outline-none"
         style={{ animation: 'cl-slide .28s cubic-bezier(.2,.8,.2,1) both' }}
       >
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-[#124B3A]/20" aria-hidden="true" />
